@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { Req, CanActivate, ExecutionContext, Injectable, UnauthorizedException, UseGuards } from '@nestjs/common';
-import { OperatorGuard } from '../ops/operator.guard';
+import { OperatorGuard, Reviewer } from '../ops/operator.guard';
 import { finalize, takeUntil, timer } from 'rxjs';
 import { ServiceUnavailableException, BadRequestException, Body, Controller, Get, NotFoundException, Param, Post, Sse } from '@nestjs/common';
 import { z } from 'zod';
@@ -61,13 +61,36 @@ export class ConversationsController {
     private readonly timeline: TimelineService,
   ) {}
 
+  private nextReviewAt = 0;
+
+  @UseGuards(OperatorGuard)
+  @Reviewer('exercise')
+  @Post('reviewer-case')
+  async reviewerCase() {
+    if (Date.now() < this.nextReviewAt) throw new ServiceUnavailableException('Wait 20 seconds before creating another test case.');
+    this.nextReviewAt = Date.now() + 20_000;
+    // Only the courier can choose the AWB. Never grant reviewer rights to an existing order.
+    const result = await this.tms.request({
+      method: 'POST', path: '/v1/sandbox/ndr', singleAttempt: true,
+      body: { reason_code: 'CUSTOMER_NOT_REACHABLE', language: 'en', customer_name: 'Reviewer Test' },
+    }).catch(() => null);
+    const parsed = StartSchema.safeParse(result);
+    if (!parsed.success || await this.shipments.byAwb(parsed.data.awb)) {
+      throw new ServiceUnavailableException('Could not create a fresh sandbox order. Retry shortly.');
+    }
+    return this.open(parsed.data.awb, 'REVIEW');
+  }
+
   /** Start (or resume) the conversation for an AWB. Used by the demo chat UI. */
   @UseGuards(OperatorGuard)
   @Post('start')
   async start(@Body() body: unknown) {
     const parsed = StartSchema.safeParse(body);
     if (!parsed.success) throw new BadRequestException('Invalid body: { awb } expected');
-    const { awb } = parsed.data;
+    return this.open(parsed.data.awb, 'CHAT');
+  }
+
+  private async open(awb: string, source: 'CHAT' | 'REVIEW') {
 
     // A previous sandbox key may have loaded a different set of AWBs into
     // the same local database. Verify ownership before opening the chat.
@@ -92,12 +115,16 @@ export class ConversationsController {
     if (!shipment) throw new NotFoundException(`Shipment ${awb} could not be loaded`);
 
     const { conversation, messages } = await this.agent.startConversation(shipment, {
-      source: 'CHAT',
+      source,
       reasonCode: event.reason_code,
       ndrId: event.ndr_id,
     });
+    if (source === 'REVIEW' && conversation.source !== 'REVIEW') {
+      throw new ServiceUnavailableException('Order already claimed. Retry with another test case.');
+    }
     this.emit(conversation.id, messages.map((m) => ({ text: m.text })));
     return {
+      awb,
       chatToken: issueChat(conversation.id),
       conversationId: conversation.id,
       status: conversation.status,
@@ -107,6 +134,7 @@ export class ConversationsController {
   }
 
   @UseGuards(OperatorGuard)
+  @Reviewer('conversation')
   @Post('conversations/:id/invite')
   async invite(@Param('id') id: string) {
     const conv = await this.prisma.conversation.findFirst({

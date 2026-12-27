@@ -19,7 +19,7 @@ Check GitHub Actions → Submission checks. The development repository tracks or
 
 1. In [Neon](https://console.neon.tech), create a Free project. Choose PostgreSQL 16 if available and a region close to the API. Open Connect, turn off connection pooling and copy the full connection string including SSL options.
 2. Use the sandbox TMS_API_KEY from your local .env. To obtain a fresh test account, run `bash scripts/setup-tms-tenant.sh` locally.
-3. Run `openssl rand -hex 32` locally. Save the result privately for OPS_API_KEY and console login.
+3. Run `openssl rand -hex 32` locally. Store the result privately as OPS_API_KEY. Run the command again for a separate REVIEWER_API_KEY. Give judges only the reviewer key and the /ops link. Rotate or remove that key after judging.
 
 ## API
 
@@ -28,6 +28,7 @@ In [Render](https://dashboard.render.com), choose New → Web Service. Connect t
 ```
 DATABASE_URL=<Neon direct connection string>
 OPS_API_KEY=<generated key>
+REVIEWER_API_KEY=<different generated key>
 TMS_API_KEY=<sandbox key>
 TMS_BASE_URL=https://d2fx6o52qv8n2b.cloudfront.net
 ENABLE_EVAL_ENDPOINTS=true

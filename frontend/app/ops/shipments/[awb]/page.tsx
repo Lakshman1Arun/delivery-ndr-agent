@@ -70,6 +70,7 @@ export default function ShipmentDetailPage() {
     );
 
   const conv = data.conversations[0];
+  const readOnly = data.readOnly;
   const takeover = conv?.status === 'HUMAN_TAKEOVER';
   const protectedCase = data.shipment.optedOut || ['DELIVERED', 'RTO_CONFIRMED', 'RETURNED', 'RTO_DELIVERED'].includes(data.shipment.tmsStatus);
 
@@ -101,7 +102,7 @@ export default function ShipmentDetailPage() {
     CONFIRM: 'Affirmative reply',
     STOP_OPTOUT: 'Requests no further contact',
   };
-  const nextStep = protectedCase && !data.shipment.optedOut ? 'Final courier status received. Review the timeline.' :
+  const nextStep = readOnly ? 'Read-only case. Private messages are hidden. Create a test shipment from Dashboard to try the full workflow.' : protectedCase && !data.shipment.optedOut ? 'Final courier status received. Review the timeline.' :
     data.shipment.optedOut ? 'Messaging blocked by customer request.' :
     awaitingRead ? 'Waiting for courier verification. The system will check the original write before any retry.' :
     latestWrite?.status === 'FAILED' ? 'Use Check delivery before retrying. If the courier cannot find the AWB, check which sandbox is active.' :
@@ -153,7 +154,7 @@ export default function ShipmentDetailPage() {
           <label className="flex items-center gap-1.5 text-xs text-slate-500">
             <UserRound size={13} /> operator:
           </label>
-          <Input className="w-32" value={operator} onChange={(e) => setOperator(e.target.value)} />
+          <Input className="w-32" disabled={readOnly || conv?.source === 'REVIEW'} value={conv?.source === 'REVIEW' ? 'Reviewer' : operator} onChange={(e) => setOperator(e.target.value)} />
         </div>
       </div>
 
@@ -166,7 +167,7 @@ export default function ShipmentDetailPage() {
       <section className="mb-5 rounded-xl border border-slate-200 bg-white p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="font-semibold">Handoff brief · {conv?.languageLabel ?? 'Language unknown'}</h2>
-          <Button variant="outline" disabled={busy !== null}
+          <Button variant="outline" disabled={readOnly || busy !== null}
             onClick={() => act('verify', () => api.verifyDelivery(awb), 'TMS status refreshed. See the shipment header and timeline.')}>
             {busy === 'verify' ? 'Checking…' : 'Check delivery'}
           </Button>
@@ -178,10 +179,11 @@ export default function ShipmentDetailPage() {
         {lastReply && <blockquote className="break-words border-l-2 border-brand-500 pl-3 text-sm">
           Latest customer reply · {lastReply.text}
         </blockquote>}
-        {conv && conv.source !== 'EVAL' && !data.shipment.optedOut && (
+        {!readOnly && conv && conv.source !== 'EVAL' && !data.shipment.optedOut && (
           <div className="mt-3 flex flex-wrap gap-4 text-sm font-semibold text-brand-700">
             <button disabled={!!busy} onClick={() => act('chat', async () => {
-              location.assign(await api.invite(conv.id));
+              const url = await api.invite(conv.id);
+              location.assign(url);
             })}>Open customer chat</button>
             <button disabled={!!busy} onClick={() => act('invite', async () => {
               await navigator.clipboard.writeText(await api.invite(conv.id));
@@ -220,7 +222,7 @@ export default function ShipmentDetailPage() {
             </div>
           </Card>
 
-          <Card>
+          {!readOnly && <Card>
             <CardHeader
               title="Operator TMS actions"
               subtitle={scheduled ? 'Booked · ' + scheduled : 'Choose the date and slot agreed with the customer (IST)'}
@@ -308,7 +310,7 @@ export default function ShipmentDetailPage() {
                 <BadgeCheck size={13} /> Mark resolved
               </Button>
             </div>
-          </Card>
+          </Card>}
 
           <Card>
             <CardHeader title="TMS operations ledger" subtitle="Idempotent write-backs (no double bookings)" />
@@ -350,7 +352,7 @@ export default function ShipmentDetailPage() {
             title="Conversation"
             subtitle={conv ? `${conv.languageLabel} · ${REASON_LABELS[conv.ndrReason] ?? conv.ndrReason}` : 'No conversation'}
             right={
-              conv && !data.shipment.optedOut &&
+              !readOnly && conv && !data.shipment.optedOut &&
               (takeover ? (
                 <Button
                   variant="outline"
@@ -414,7 +416,7 @@ export default function ShipmentDetailPage() {
                 })}
                 <div ref={chatEndRef} />
               </div>
-              {takeover ? (
+              {readOnly ? null : takeover ? (
                 <div className="flex items-center gap-2 border-t border-slate-200 p-3">
                   <Input
                     placeholder="Message the customer as a human agent…"

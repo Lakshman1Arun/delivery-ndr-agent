@@ -39,7 +39,7 @@ Review `git status --short` and `git diff --check`. Include the new files under 
 3. Set **BACKEND_URL** in the Vercel frontend project to that HTTPS origin, without a trailing /api. Redeploy so Next.js builds the proxy. Keep database credentials, operator keys, provider keys and sandbox keys exclusively on the backend.
 4. Test the frontend's `/api/health`, then open `/ops` and run the replay. If the frontend shows the guided mode only, check BACKEND_URL for that deployment environment and rebuild. If you get a 401, verify the backend has an OPS_API_KEY of at least 32 characters and sign in again.
 
-For submission use a dedicated sandbox. The customer web chat models identity through an AWB, and the console uses a shared operator key. Real customer records require authenticated customer sessions, individual operator identities and tenant separation. Keep grading credentials in a private channel.
+For submission use a dedicated sandbox. The customer web chat models identity through an AWB, and the console accepts a private operator key and a separate REVIEWER_API_KEY for judging. Configure both on the backend. Share only the reviewer key with judges. Real customer records require authenticated customer sessions, individual operator identities and tenant separation. Keep grading credentials in a private channel.
 
 ## Independent test run
 

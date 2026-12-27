@@ -37,7 +37,7 @@ Processes the message fully — language detection, intent + entities, clarifica
 
 ## Customer chat channel (web)
 
-Start and invite require operator bearer authentication. For transcripts, messages and SSE use the returned chatToken as the bearer credential. It expires after 24 hours and is scoped to one conversation. Share the link with the intended customer through a trusted channel. A link holder can read and reply. Rotating OPS_API_KEY expires all links.
+Start requires operator authentication. Reviewers can invite only on reviewer test cases. For transcripts, messages and SSE use the returned chatToken as the bearer credential. It expires after 24 hours and is scoped to one conversation. Share the link with the intended customer through a trusted channel. A link holder can read and reply. Rotating OPS_API_KEY expires all links.
 
 ```
 POST /api/chat/start                      { awb } -> { conversationId, chatToken, messages[] }
@@ -96,7 +96,7 @@ Every event stores: type, description (PII-masked), actor (AI/CUSTOMER/SYSTEM/OP
 
 ## Submission update
 
-All endpoints under `/api/ops` and `POST /api/webhooks/tms/ndr` require `Authorization: Bearer <OPS_API_KEY>`. Interactive sign-in uses session storage. The health endpoint returns HTTP 503 if the database is unavailable.
+Use an operator bearer key for all Ops routes and the TMS webhook. The optional reviewer bearer key grants limited access to the same console. `GET /api/ops/session` returns the current role. Reviewers can read the queue, metrics, brands and masked shipment history, and run replay. `POST /api/chat/reviewer-case` creates a fresh sandbox NDR and a REVIEW conversation. The courier supplies the AWB. Requests are limited to one creation every 20 seconds per backend process. Only reviewer shipments permit reviewer takeover, replies, customer invites, verification and operator actions. Sync, webhook ingestion, brand edits and arbitrary chat starts remain operator-only. Interactive sign-in uses session storage. The health endpoint returns HTTP 503 if the database is unavailable.
 
 | Method | Route | Result |
 |---|---|---|

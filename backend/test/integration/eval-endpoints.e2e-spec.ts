@@ -319,6 +319,57 @@ describe('Eval endpoints (exact contract) [requires PostgreSQL]', () => {
       .send({ awb: AWB, tms_api_key: 'sandbox-key-1234567890' })
       .expect(404);
   });
+  it('restricts the reviewer key to real reads and fresh sandbox exercises', async () => {
+    const server = app.getHttpServer();
+    const old = { OPS_API_KEY: process.env.OPS_API_KEY, REVIEWER_API_KEY: process.env.REVIEWER_API_KEY };
+    process.env.OPS_API_KEY = 'test-only-admin-'.repeat(3);
+    process.env.REVIEWER_API_KEY = 'test-only-reviewer-'.repeat(3);
+    const auth = 'Bearer ' + process.env.REVIEWER_API_KEY;
+    const get = (path: string) => request(server).get('/api/' + path).set('Authorization', auth);
+    const post = (path: string) => request(server).post('/api/' + path).set('Authorization', auth);
+    const awb = 'E2E-REVIEW-' + Date.now();
+    try {
+      await get('ops/session').expect(200, { role: 'reviewer' });
+      await get('ops/metrics').expect(200);
+      await get('ops/shipments').expect(200);
+      await get('ops/brands').expect(200);
+      await request(server).put('/api/ops/brands/test').set('Authorization', auth).send({}).expect(403);
+      await post('ops/sync').expect(403);
+      await post('chat/start').send({ awb: AWB }).expect(403);
+      const detail = await get('ops/shipments/' + AWB).expect(200);
+      expect(detail.body.readOnly).toBe(true);
+      expect(JSON.stringify(detail.body)).not.toContain('Are you there?');
+      const id = detail.body.conversations[0].id;
+      await post('chat/conversations/' + id + '/invite').expect(403);
+      for (const route of ['takeover', 'release', 'messages', 'resolve']) {
+        await post('ops/conversations/' + id + '/' + route).send({ operator: 'admin' }).expect(403);
+      }
+      await post('ops/shipments/' + AWB + '/actions').send({ type: 'CONFIRM_RTO' }).expect(403);
+      await post('ops/shipments/' + AWB + '/verify').expect(403);
+      await post('ops/replay').expect(201);
+      sim.seedShipment(awb);
+      sim.seedNdr(awb, 'CUSTOMER_NOT_REACHABLE');
+      Object.assign(sim, { request: jest.fn().mockResolvedValue({ awb }) });
+      const test = await post('chat/reviewer-case').send({ awb: AWB }).expect(201);
+      expect(test.body.awb).toBe(awb);
+      const check = await get('ops/shipments/' + awb).expect(200);
+      expect(check.body.readOnly).toBe(false);
+      const chat = test.body.conversationId;
+      await post('chat/conversations/' + chat + '/invite').expect(201);
+      await post('ops/conversations/' + chat + '/takeover').send({}).expect(201);
+      await post('ops/conversations/' + chat + '/messages').send({ text: 'Hello' }).expect(201);
+      await post('ops/conversations/' + chat + '/release').send({}).expect(201);
+      await post('chat/reviewer-case').expect(503);
+      delete process.env.REVIEWER_API_KEY;
+      await get('ops/session').expect(401);
+    } finally {
+      for (const [name, value] of Object.entries(old)) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
+    }
+  });
+
 });
 
 void ({} as Shipment);

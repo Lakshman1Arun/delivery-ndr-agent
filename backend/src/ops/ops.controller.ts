@@ -6,8 +6,8 @@ import { TmsClientService } from '../tms/tms-client.service';
 import { SimTmsClient } from '../eval/sim-tms.client';
 import { reattemptWindow } from '../agent/slot-parser';
 import { buildDesk, recoveryTypes } from './desk';
-import { UseGuards } from '@nestjs/common';
-import { OperatorGuard } from '../ops/operator.guard';
+import { Req, UseGuards } from '@nestjs/common';
+import { OperatorGuard, Reviewer, type OpsRequest } from '../ops/operator.guard';
 import { BadRequestException, Body, Controller, Get, NotFoundException, Param, Post, Put, Query } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { maskName, maskPhone } from '../safety/pii-masker';
@@ -33,6 +33,13 @@ export class OpsController {
 
   // ------------------------------------------------------------- metrics
 
+  @Reviewer('read')
+  @Get('session')
+  session(@Req() req: OpsRequest) {
+    return { role: req.reviewer ? 'reviewer' : 'operator' };
+  }
+
+  @Reviewer('read')
   @Get('desk')
   async desk() {
     const rows = await this.prisma.shipment.findMany({
@@ -78,11 +85,13 @@ export class OpsController {
     return { awb };
   }
 
+  @Reviewer('shipment')
   @Post('shipments/:awb/verify')
   async verifyDelivery(@Param('awb') awb: string) {
     return this.delivery.refresh(awb, 'ops-console');
   }
 
+  @Reviewer('exercise')
   @Post('replay')
   async replay() {
     // Use the real ledger inside an isolated transaction. Roll back even on success.
@@ -112,6 +121,7 @@ export class OpsController {
     return report;
   }
 
+  @Reviewer('read')
   @Get('metrics')
   async metrics() {
     // Exclude evaluation-simulation data: the console shows operational truth.
@@ -194,6 +204,7 @@ export class OpsController {
 
   // ------------------------------------------------------- shipments list
 
+  @Reviewer('read')
   @Get('shipments')
   async listShipments(
     @Query('q') q?: string,
@@ -270,8 +281,9 @@ export class OpsController {
 
   // ------------------------------------------------------ shipment detail
 
+  @Reviewer('read')
   @Get('shipments/:awb')
-  async detail(@Param('awb') awb: string) {
+  async detail(@Param('awb') awb: string, @Req() req: OpsRequest) {
     const shipment = await this.prisma.shipment.findUnique({
       where: { awb },
       include: { brand: true },
@@ -289,9 +301,11 @@ export class OpsController {
     ]);
 
     const intents = new Map(timeline.filter(t => t.type === 'INTENT_CLASSIFIED').map(t => [t.conversationId, t.metadata]));
+    const readOnly = req.reviewer && (!conversations.length || conversations.some(c => c.source !== 'REVIEW' || c.tmsApiKey !== null));
     const operational = conversations.filter((c) => c.source !== 'EVAL_SIM');
 
     return {
+      readOnly,
       availableDates: reattemptWindow().allowed,
       shipment: {
         awb: shipment.awb,
@@ -324,14 +338,16 @@ export class OpsController {
         languageLabel: languageLabel(c.language),
         ndrReason: c.ndrReason,
         outcome: c.outcome,
-        structuredOutcome: c.structuredOutcome,
-        takenOverBy: c.takenOverBy,
+        structuredOutcome: readOnly ? null : c.structuredOutcome,
+        takenOverBy: readOnly ? null : c.takenOverBy,
         reminderSentAt: c.reminderSentAt,
         createdAt: c.createdAt.toISOString(),
         messages: c.messages.map((m) => ({
           id: m.id,
           role: m.role,
-          text: m.text,
+          text: readOnly
+            ? String((m.meta as { templateId?: string } | null)?.templateId ?? 'Private message').replaceAll('_', ' ')
+            : m.text,
           createdAt: m.createdAt.toISOString(),
         })),
       })),
@@ -341,16 +357,17 @@ export class OpsController {
         status: o.status,
         attemptCount: o.attemptCount,
         reconciled: o.reconciled,
-        lastError: o.lastError,
-        payload: o.payload,
+        lastError: readOnly ? null : o.lastError,
+        payload: !readOnly ? o.payload : o.type === 'SCHEDULE_REATTEMPT'
+          ? { date: (o.payload as any)?.date, slot: (o.payload as any)?.slot } : null,
         createdAt: o.createdAt.toISOString(),
         completedAt: o.completedAt?.toISOString() ?? null,
       })),
       timeline: timeline.map((t) => ({
         id: t.id,
         type: t.type,
-        description: t.description,
-        actor: t.actor,
+        description: readOnly ? t.type.replaceAll('_', ' ') : t.description,
+        actor: readOnly ? 'System' : t.actor,
         source: t.source,
         createdAt: t.createdAt.toISOString(),
       })),
@@ -359,6 +376,7 @@ export class OpsController {
 
   // ------------------------------------------------------ human takeover
 
+  @Reviewer('conversation')
   @Post('conversations/:id/takeover')
   async takeover(@Param('id') id: string, @Body() body: { operator?: string }) {
     const conv = await this.prisma.conversation.findUnique({ where: { id }, include: { shipment: true } });
@@ -381,6 +399,7 @@ export class OpsController {
     return { ok: true, status: updated.status, operator };
   }
 
+  @Reviewer('conversation')
   @Post('conversations/:id/release')
   async release(@Param('id') id: string, @Body() body: { operator?: string }) {
     const conv = await this.prisma.conversation.findUnique({ where: { id }, include: { shipment: true } });
@@ -401,6 +420,7 @@ export class OpsController {
     return { ok: true };
   }
 
+  @Reviewer('conversation')
   @Post('conversations/:id/messages')
   async operatorMessage(@Param('id') id: string, @Body() body: { text?: string; operator?: string }) {
     const conv = await this.prisma.conversation.findUnique({ where: { id } });
@@ -428,6 +448,7 @@ export class OpsController {
     return { ok: true };
   }
 
+  @Reviewer('conversation')
   @Post('conversations/:id/resolve')
   async resolve(@Param('id') id: string, @Body() body: { operator?: string; outcome?: string }) {
     const conv = await this.prisma.conversation.findUnique({ where: { id }, include: { shipment: true } });
@@ -452,6 +473,7 @@ export class OpsController {
   }
 
   /** Operator-triggered TMS actions (corrections) - same idempotent ledger. */
+  @Reviewer('shipment')
   @Post('shipments/:awb/actions')
   async operatorAction(
     @Param('awb') awb: string,
@@ -520,6 +542,7 @@ export class OpsController {
     return { ok: true, operationId: result.operationId };
   }
 
+  @Reviewer('read')
   @Get('conversations')
   async recentConversations() {
     const convs = await this.prisma.conversation.findMany({

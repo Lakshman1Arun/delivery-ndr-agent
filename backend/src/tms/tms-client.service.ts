@@ -34,6 +34,7 @@ type ReqCtx = {
   body?: unknown;
   apiKey?: string;
   idempotencyKey?: string;
+  singleAttempt?: boolean;
   checkBooking?: () => Promise<TmsShipment | null>;
   onReconciled?: () => void;
 };
@@ -186,7 +187,7 @@ export class TmsClientService implements ITmsClient {
       throw new TmsApiError(0, 'NO_KEY', 'TMS_API_KEY not configured for this request', false);
     }
 
-    const maxAttempts = Math.max(1, this.config.TMS_MAX_RETRIES);
+    const maxAttempts = ctx.singleAttempt ? 1 : Math.max(1, this.config.TMS_MAX_RETRIES);
     let lastError: unknown;
     let ambiguous = false;
 

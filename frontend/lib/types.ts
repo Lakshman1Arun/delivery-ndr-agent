@@ -54,6 +54,7 @@ export interface ShipmentRow {
 }
 
 export interface ShipmentDetail {
+  readOnly: boolean;
   availableDates: string[];
   shipment: {
     awb: string;

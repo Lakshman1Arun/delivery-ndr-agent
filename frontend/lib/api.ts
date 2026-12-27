@@ -28,6 +28,14 @@ function chatHeaders(id: string) {
 }
 
 export const api = {
+  async session() {
+    return json<{ role: 'operator' | 'reviewer' }>(await opsFetch('/api/ops/session'));
+  },
+
+  async reviewerCase() {
+    return json<{ awb: string }>(await opsFetch('/api/chat/reviewer-case', { method: 'POST' }));
+  },
+
   async openCase() {
     return json<{ awb: string }>(await opsFetch('/api/ops/open-case'));
   },

@@ -7,8 +7,8 @@ When a cash-on-delivery attempt fails, the desk has 30 minutes to contact the cu
 ## Reviewer access and test logins
 
 - [Live demo](https://delivery-ndr-agent-zeta.vercel.app/demo) opens without signing in. Choose a language, confirm the slot, check the lost receipt, repeat confirmation and check final delivery. The example uses fictional browser data.
-- [Reviewer console](https://delivery-ndr-agent-zeta.vercel.app/review) opens directly or via **Continue as Reviewer** on [Operations](https://delivery-ndr-agent-zeta.vercel.app/ops). No key required. Try **Take over**, send a reply, release to AI and select **Run replay**. The browser simulates courier actions with fictional shipments. Refresh or reset to clear changes.
-- Live Operations requires a private operator key and allows writes. To test it locally, use the generated OPS_API_KEY in your local .env. Keep this key out of the submission.
+- [Live Operations](https://delivery-ndr-agent-zeta.vercel.app/ops) accepts the reviewer key supplied with the submission. The old `/review` link redirects here. Use **Create test shipment** → **Open customer chat**, send “Tomorrow evening please” and confirm. Go back to the shipment to see the TMS ledger. For human handoff, take over a fresh test case before sending a customer message.
+- Reviewers see live metrics, the queue, masked shipment details and brand settings. Ordinary cases are read-only with message contents hidden. All users of the shared reviewer key can access the same reviewer test cases. Use fictional data only. The operator key controls the full sandbox and must stay private.
 - Customer access uses a private 24-hour link. In Operations, open Shipments, choose a customer case and select **Copy 24-hour chat link**.
 - [Grading API](https://dellivery-ndr-api-flbk.onrender.com/api/health) uses the origin `https://dellivery-ndr-api-flbk.onrender.com`. Submit the sandbox tenant key in the start request as documented below. Free hosting can take about a minute to wake.
 
@@ -83,9 +83,7 @@ bash scripts/setup-tms-tenant.sh
 bash scripts/start-local.sh
 ```
 
-The operations console at /ops asks for OPS_API_KEY from the root .env file.
-All /api/ops routes require Authorization: Bearer <OPS_API_KEY>. Missing keys
-or keys under 32 characters disable access. Compose binds both ports to loopback.
+The console at `/ops` accepts the operator or reviewer key from the root `.env` file. Set `REVIEWER_API_KEY` to a separate value generated with `openssl rand -hex 32`. Set it on the backend only. Leaving it empty disables reviewer login. Compose binds both ports to loopback.
 
 Then open:
 
@@ -197,6 +195,7 @@ docs/                           # discovery, technical decisions, api, evaluatio
 | `TMS_API_KEY` | – | Your sandbox tenant key (create via `scripts/setup-tms-tenant.sh`) |
 | `ENABLE_EVAL_ENDPOINTS` | false | Enable only for isolated grading |
 | `OPS_API_KEY` | required | Private operator bearer key, at least 32 characters |
+| `REVIEWER_API_KEY` | optional | Separate restricted reviewer key, at least 32 characters. Rotate after judging. |
 | `REMINDER_DELAY_MINUTES` | 240 | One reminder after this much silence (set 1 for demos) |
 | `OPT_OUT_SCOPE` | shipment | `shipment` for sandbox / `customer` for production — both implemented |
 | `LLM_API_KEY` | – | Optional assist (any OpenAI-compatible endpoint incl. GLM, Groq, Ollama) |

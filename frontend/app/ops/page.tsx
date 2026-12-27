@@ -1,7 +1,8 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { ReviewerContext } from '@/lib/ops-role';
+import { useContext, useEffect, useState } from 'react';
 import { AlertTriangle, Clock, Flame, PackageCheck, Percent, Users } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Card, CardHeader, Spinner, Stat } from '@/components/ui';
@@ -13,6 +14,7 @@ import { OUTCOME_LABELS, REASON_LABELS } from '@/lib/utils';
 const LANG_LABELS: Record<string, string> = { en: 'English', hi: 'Hindi', hinglish: 'Hinglish', ta: 'Tamil', tanglish: 'Tanglish' };
 
 export default function DashboardPage() {
+  const reviewer = useContext(ReviewerContext);
   const router = useRouter();
   const [opening, setOpening] = useState(false);
   const [caseError, setCaseError] = useState('');
@@ -22,11 +24,16 @@ export default function DashboardPage() {
     setOpening(true);
     setCaseError('');
     try {
+      if (reviewer) {
+        const { awb } = await api.reviewerCase();
+        router.push('/ops/shipments/' + encodeURIComponent(awb));
+        return;
+      }
       const { awb } = await api.openCase();
       const chat = await api.startChat(awb);
       router.push('/chat/' + chat.conversationId);
     } catch {
-      setCaseError('Could not open a fresh case. Check the courier connection or sync NDRs and choose a shipment.');
+      setCaseError(reviewer ? 'Could not create a test shipment. Wait 20 seconds and try again.' : 'Could not open a fresh case. Check the courier connection or sync NDRs and choose a shipment.');
     } finally {
       setOpening(false);
     }
@@ -77,11 +84,11 @@ export default function DashboardPage() {
       <div className="mb-6 flex flex-wrap gap-2 items-center justify-between">
         <div>
           <h1 className="text-xl font-bold text-slate-900">NDR rescue dashboard</h1>
-          <p className="text-sm text-slate-500">Open a priority case to see the next step. Metrics refresh automatically.</p>
+          <p className="text-sm text-slate-500">{reviewer ? 'Browse existing cases in read-only mode. Create a test shipment to chat, take over and write to the courier sandbox.' : 'Open a priority case to see the next step. Metrics refresh automatically.'}</p>
         </div>
         <button type="button" disabled={opening} onClick={openCase}
           className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-60">
-          {opening ? 'Checking courier…' : 'Open a fresh customer chat'}
+          {opening ? 'Checking courier…' : reviewer ? 'Create test shipment' : 'Open a fresh customer chat'}
         </button>
         {(m.failedOps > 0 || m.handoffs > 0) && (
           <div className="flex items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">

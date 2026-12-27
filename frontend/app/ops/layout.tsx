@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Activity, LayoutDashboard, MessageSquare, Package, RefreshCw, Settings2, Truck } from 'lucide-react';
+import { ReviewerContext } from '@/lib/ops-role';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
 
@@ -12,48 +13,50 @@ export default function OpsLayout({ children }: { children: React.ReactNode }) {
   const [syncing, setSyncing] = useState(false);
   const [syncNote, setSyncNote] = useState<string | null>(null);
 
-  const [authenticated, setAuthenticated] = useState(false);
+  const [role, setRole] = useState<'operator' | 'reviewer' | null>(null);
+  const [checking, setChecking] = useState(true);
   const [error, setError] = useState('');
   useEffect(() => {
-    setAuthenticated(!!sessionStorage.getItem('opsKey'));
-    const expire = () => setAuthenticated(false);
+    let active = true;
+    const expire = () => setRole(null);
     window.addEventListener('ops-unauthorized', expire);
-    return () => window.removeEventListener('ops-unauthorized', expire);
+    if (sessionStorage.getItem('opsKey')) {
+      api.session().then(session => { if (active) setRole(session.role); })
+        .catch(() => { if (active) setError('Please sign in again.'); })
+        .finally(() => { if (active) setChecking(false); });
+    } else setChecking(false);
+    return () => { active = false; window.removeEventListener('ops-unauthorized', expire); };
   }, []);
 
-  const reviewer = (
-    <Link href="/review" className="rounded-lg bg-brand-600 px-4 py-3 text-center font-semibold text-white hover:bg-brand-700">
-      Continue as Reviewer
-    </Link>
-  );
-
   if (process.env.NEXT_PUBLIC_DEMO_ONLY === 'true') {
-    return <main className="grid max-w-sm gap-4 p-8">{reviewer}The live console needs an API connection. <Link className="underline" href="/demo">Try the demo</Link></main>;
+    return <main className="grid max-w-sm gap-4 p-8">The live console needs an API connection. <Link className="underline" href="/demo">Try the demo</Link></main>;
   }
 
-  if (!authenticated) {
+  if (!role) {
     return (
       <main className="grid min-h-screen place-items-center bg-slate-50">
         <form className="mx-4 grid max-w-sm gap-4 rounded-xl border bg-white p-7" onSubmit={async event => {
           event.preventDefault();
           const key = new FormData(event.currentTarget).get('key');
           sessionStorage.setItem('opsKey', String(key).trim());
+          setChecking(true);
           try {
-            await api.brands();
-            setAuthenticated(true);
+            setRole((await api.session()).role);
             setError('');
           } catch {
             sessionStorage.removeItem('opsKey');
-            setError('Sign-in failed. Check the operator key and server connection.');
+            setError('Sign-in failed. Check the access key and server connection.');
+          } finally {
+            setChecking(false);
           }
         }}>
           <h1 className="text-xl font-bold">Operations sign-in</h1>
-          <p className="text-sm text-slate-600">Explore sample shipments, take over a chat and replay a booking. No key required.</p>
-          {reviewer}
-          <label htmlFor="operator-key" className="border-t pt-4 text-sm font-semibold">Live operator access</label>
-          <input id="operator-key" type="password" name="key" aria-label="Operator key" placeholder="Operator key" required className="rounded border p-3" />
+          <p className="text-sm text-slate-600">Use the reviewer key from the submission to explore the live dashboard and create a test delivery.</p>
+          <label htmlFor="operator-key" className="text-sm font-semibold">Reviewer or operator key</label>
+          <input id="operator-key" type="password" name="key" placeholder="Paste your access key" required className="min-w-0 rounded border p-3" />
           {error && <p role="alert">{error}</p>}
-          <button className="rounded border p-3 font-semibold">Sign in</button>
+          <button disabled={checking} className="rounded bg-brand-600 p-3 font-semibold text-white disabled:opacity-60">{checking ? 'Connecting…' : 'Sign in'}</button>
+          <Link href="/demo" className="text-center text-brand-700 underline">Try the guided demo without a key</Link>
         </form>
       </main>
     );
@@ -93,9 +96,11 @@ export default function OpsLayout({ children }: { children: React.ReactNode }) {
           </div>
         </div>
 
+        {role === 'reviewer' && <p className="mx-4 rounded-lg bg-teal-50 px-3 py-2 text-xs font-semibold text-teal-900">Reviewer · Live sandbox</p>}
         <button className="px-5 py-2 text-left text-sm" onClick={() => {
           sessionStorage.removeItem('opsKey');
-          setAuthenticated(false);
+          setRole(null);
+          setSyncNote(null);
         }}>Sign out</button>
         <nav className="flex flex-wrap md:block md:flex-1 px-2">
           {nav.map(({ href, label, icon: Icon }) => {
@@ -119,14 +124,14 @@ export default function OpsLayout({ children }: { children: React.ReactNode }) {
         </nav>
 
         <div className="border-t border-slate-100 p-3">
-          <button
+          {role === 'operator' && <button
             onClick={syncNow}
             disabled={syncing}
             className="flex w-full items-center justify-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-600 transition hover:bg-slate-50 disabled:opacity-60"
           >
             <RefreshCw size={14} className={syncing ? 'animate-spin' : ''} />
             {syncing ? 'Syncing TMS…' : 'Sync NDRs from TMS'}
-          </button>
+          </button>}
           {syncNote && <p className="mt-1.5 text-center text-[11px] text-slate-500">{syncNote}</p>}
           <Link
             href="/"
@@ -137,7 +142,7 @@ export default function OpsLayout({ children }: { children: React.ReactNode }) {
         </div>
       </aside>
 
-      <main className="md:ml-60 min-w-0 flex-1 bg-slate-50">{children}</main>
+      <main className="md:ml-60 min-w-0 flex-1 bg-slate-50"><ReviewerContext.Provider value={role === 'reviewer'}>{children}</ReviewerContext.Provider></main>
     </div>
   );
 }

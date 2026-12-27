@@ -1,5 +1,8 @@
 'use client';
 
+import { useContext } from 'react';
+import { ReviewerContext } from '@/lib/ops-role';
+
 import { useEffect, useState } from 'react';
 import { Save } from 'lucide-react';
 import { Badge, Button, Card, CardHeader, Spinner } from '@/components/ui';
@@ -12,6 +15,7 @@ const ALL_LANGS = ['en', 'hi', 'hinglish', 'ta'];
 
 /** Brand configuration (G2): tone, languages, allowed actions, reminder delay. */
 export default function BrandsPage() {
+  const reviewer = useContext(ReviewerContext);
   const [brands, setBrands] = useState<BrandDto[] | null>(null);
   const [saving, setSaving] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -49,7 +53,8 @@ export default function BrandsPage() {
     );
 
   return (
-    <div className="p-8">
+    <fieldset disabled={reviewer} className="min-w-0 p-8">
+      {reviewer && <p className="text-sm font-semibold text-brand-700">Read-only for reviewers</p>}
       <h1 className="text-xl font-bold text-slate-900">Brand configuration</h1>
       <p className="mb-6 text-sm text-slate-500">
         Reply languages and actions apply on the next turn. Tamil includes Romanized Tamil.
@@ -155,6 +160,6 @@ export default function BrandsPage() {
           </Card>
         ))}
       </div>
-    </div>
+    </fieldset>
   );
 }

@@ -1,5 +1,5 @@
 import { UseGuards } from '@nestjs/common';
-import { OperatorGuard } from '../ops/operator.guard';
+import { OperatorGuard, Reviewer } from '../ops/operator.guard';
 import { BadRequestException, Body, Controller, Get, Param, Put } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { z } from 'zod';
@@ -20,6 +20,7 @@ const BrandUpdateSchema = z.object({
 export class BrandsController {
   constructor(private readonly prisma: PrismaService) {}
 
+  @Reviewer('read')
   @Get()
   async list() {
     return this.prisma.brand.findMany({ orderBy: { name: 'asc' } });
