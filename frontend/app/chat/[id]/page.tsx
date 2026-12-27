@@ -4,7 +4,8 @@ import { use, useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { Check, CheckCheck, Lock, Send } from 'lucide-react';
 import { api } from '@/lib/api';
-import type { ChatMessage } from '@/lib/types';
+import { VoiceCall } from '@/components/voice-call';
+import type { VoiceOffer, ChatMessage } from '@/lib/types';
 import { clock, cn, REASON_LABELS } from '@/lib/utils';
 
 /**
@@ -16,6 +17,7 @@ export default function ChatPage() {
   const params = useParams<{ id: string }>();
   const id = params.id;
 
+  const [offer, setOffer] = useState<VoiceOffer | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [status, setStatus] = useState('');
   const [language, setLanguage] = useState<string | null>(null);
@@ -45,6 +47,7 @@ export default function ChatPage() {
         setMessages(previous => previous.at(-1)?.id === c.messages.at(-1)?.id ? previous : c.messages);
         setLoadError(null);
         setStatus(c.status);
+        setOffer(c.voice ?? null);
         setLanguage(c.language);
         setReason(c.ndrReason ?? '');
         setBrand(c.brand ?? '');
@@ -110,6 +113,8 @@ export default function ChatPage() {
           </span>
         </div>
 
+        {status === 'AWAITING_CUSTOMER' && !sending && !loadError &&
+          <VoiceCall key={id} id={id} offer={offer} send={text => void send(text)} />}
         {/* messages */}
         <div
           className="scroll-thin flex-1 space-y-2 overflow-y-auto px-3 py-4"

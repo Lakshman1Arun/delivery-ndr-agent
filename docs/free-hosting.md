@@ -23,12 +23,14 @@ Check GitHub Actions → Submission checks. The development repository tracks or
 
 ## API
 
-In [Render](https://dashboard.render.com), choose New → Web Service. Connect the GitHub repository and choose main. Set Root Directory to backend, Language to Docker, Dockerfile Path to ./Dockerfile and Instance Type to Free. Use /api/health under Advanced → Health Check Path. Enter the following environment variables individually. Replace the three placeholders.
+In [Render](https://dashboard.render.com), choose New → Web Service. Connect the GitHub repository and choose main. Set Root Directory to backend, Language to Docker, Dockerfile Path to ./Dockerfile and Instance Type to Free. Use /api/health under Advanced → Health Check Path. Enter the following environment variables individually. Replace all placeholders. Omit GEMINI_API_KEY when using browser speech.
 
 ```
 DATABASE_URL=<Neon direct connection string>
 OPS_API_KEY=<generated key>
 REVIEWER_API_KEY=<different generated key>
+VOICE_ENABLED=true
+GEMINI_API_KEY=<optional server-side TTS key>
 TMS_API_KEY=<sandbox key>
 TMS_BASE_URL=https://d2fx6o52qv8n2b.cloudfront.net
 ENABLE_EVAL_ENDPOINTS=true

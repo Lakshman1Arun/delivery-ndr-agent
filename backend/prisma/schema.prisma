@@ -1,5 +1,5 @@
 // Dellivery NDR rescue platform - database schema
-// Design notes: https://.../docs/technical-decisions.md
+// Design notes: ARCHITECTURE.md
 // The `Operation` table is the durable write ledger that guarantees idempotent
 // TMS write-backs (no double-booked re-attempts, ever).
 

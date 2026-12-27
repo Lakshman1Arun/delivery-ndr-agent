@@ -40,6 +40,14 @@ services:
       NDR_POLL_INTERVAL_MINUTES: ${NDR_POLL_INTERVAL_MINUTES:-5}
       NDR_POLL_ENABLED: ${NDR_POLL_ENABLED:-true}
       OPT_OUT_SCOPE: ${OPT_OUT_SCOPE:-shipment}
+      VOICE_ENABLED: ${VOICE_ENABLED:-true}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_TTS_MODEL: ${GEMINI_TTS_MODEL:-gemini-3.1-flash-tts-preview}
+      VOICE_TEST_AWB: ${VOICE_TEST_AWB:-}
+      VOICE_TEST_TO: ${VOICE_TEST_TO:-}
+      TWILIO_FROM: ${TWILIO_FROM:-}
+      TWILIO_ACCOUNT_SID: ${TWILIO_ACCOUNT_SID:-}
+      TWILIO_AUTH_TOKEN: ${TWILIO_AUTH_TOKEN:-}
       LLM_API_KEY: ${LLM_API_KEY:-}
       LLM_BASE_URL: ${LLM_BASE_URL:-https://open.bigmodel.cn/api/paas/v4}
       LLM_MODEL: ${LLM_MODEL:-glm-4-flash}

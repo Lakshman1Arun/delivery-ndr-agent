@@ -306,6 +306,7 @@ export class OpsController {
 
     return {
       readOnly,
+      voiceEnabled: process.env.VOICE_ENABLED !== 'false' && shipment.brand?.maxReminders !== 0,
       availableDates: reattemptWindow().allowed,
       shipment: {
         awb: shipment.awb,

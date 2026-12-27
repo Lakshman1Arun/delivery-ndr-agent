@@ -113,3 +113,10 @@ An authenticated courier adapter can send `POST /api/webhooks/tms/status` with t
 The ledger checks for interrupted writes every minute. After five minutes without completion, it reads the original courier account. A matching receipt completes the ledger entry. A transient read failure moves it to `VERIFY_PENDING` with read-only retries until the operation is 30 minutes old. A mismatch, missing account context or exhausted retry window requires operator review. A confirmation interrupted outside the ledger also goes to the desk. Check the timeline before any correction. Operator actions pause while verification is pending.
 
 The grading start route reports absent NDRs as 404, rejected courier credentials as 401 and unavailable or malformed upstream feeds as 503. The operator shipment detail returns `availableDates` using the same India calendar as the agent. Reattempts for the same shipment, date and slot share one booking identity across agent and operator notes.
+
+
+## No-reply voice call
+
+- A reviewer or operator can POST to `/api/chat/conversations/:id/test-call` for an untouched REVIEW case. This advances its single reminder and returns a signed chat token. Normal cases use the scheduled deadline.
+- GET `/api/chat/conversations/:id` includes a nullable voice offer during the two-minute ringing window.
+- POST `/api/chat/conversations/:id/call` accepts an action of `answer` or `decline` with the customer bearer token. Only the first response is accepted. The optional audio field is a Base64 WAV greeting. Slot choice and confirmation use the existing customer message endpoint.

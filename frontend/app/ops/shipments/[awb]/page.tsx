@@ -181,6 +181,12 @@ export default function ShipmentDetailPage() {
         </blockquote>}
         {!readOnly && conv && conv.source !== 'EVAL' && !data.shipment.optedOut && (
           <div className="mt-3 flex flex-wrap gap-4 text-sm font-semibold text-brand-700">
+            {conv.source === 'REVIEW' && conv.status === 'AWAITING_CUSTOMER' && !conv.reminderSentAt && !lastReply &&
+              data.voiceEnabled && (
+              <button disabled={!!busy} onClick={() => act('call', () => api.testCall(conv.id))}>
+                Test no-reply call
+              </button>
+            )}
             <button disabled={!!busy} onClick={() => act('chat', async () => {
               const url = await api.invite(conv.id);
               location.assign(url);

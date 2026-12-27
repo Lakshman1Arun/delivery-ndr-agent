@@ -9,7 +9,9 @@ export interface ChatMessage {
   createdAt: string;
 }
 
+export type VoiceOffer = { script: string; lang: 'en' | 'hi' | 'ta'; date: string };
 export interface ConversationDto {
+  voice?: VoiceOffer | null;
   conversationId: string;
   status: string;
   language: string | null;
@@ -55,6 +57,7 @@ export interface ShipmentRow {
 
 export interface ShipmentDetail {
   readOnly: boolean;
+  voiceEnabled: boolean;
   availableDates: string[];
   shipment: {
     awb: string;

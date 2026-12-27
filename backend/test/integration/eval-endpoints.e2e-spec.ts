@@ -356,6 +356,18 @@ describe('Eval endpoints (exact contract) [requires PostgreSQL]', () => {
       expect(check.body.readOnly).toBe(false);
       const chat = test.body.conversationId;
       await post('chat/conversations/' + chat + '/invite').expect(201);
+      const voicePath = 'chat/conversations/' + chat;
+      await post('chat/conversations/' + id + '/test-call').expect(403);
+      const call = await post(voicePath + '/test-call').expect(201);
+      await post(voicePath + '/test-call').expect(400);
+      const voiceToken = 'Bearer ' + call.body.chatToken;
+      const offer = await request(server).get('/api/' + voicePath).set('Authorization', voiceToken).expect(200);
+      expect(offer.body.voice.script).toContain('delivery');
+      const answer = () => request(server).post('/api/' + voicePath + '/call').set('Authorization', voiceToken).send({ action: 'decline' });
+      await answer().expect(201);
+      await answer().expect(400);
+      expect((await request(server).get('/api/' + voicePath).set('Authorization', voiceToken)).body.voice).toBeNull();
+      expect(await prisma.timelineEvent.count({ where: { conversationId: chat, type: 'REMINDER_SENT' } })).toBe(1);
       await post('ops/conversations/' + chat + '/takeover').send({}).expect(201);
       await post('ops/conversations/' + chat + '/messages').send({ text: 'Hello' }).expect(201);
       await post('ops/conversations/' + chat + '/release').send({}).expect(201);

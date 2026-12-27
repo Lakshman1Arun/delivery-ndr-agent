@@ -5,7 +5,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 mkdir -p data
-PACK_URL="${PACK_URL:-https://d2ufls9ug2ki79.cloudfront.net/uploaded/1797832543967-dellivery_pack_v1.zip}"
+PACK_URL="${PACK_URL:-https://d2ufls9ug2ki79.cloudfront.net/uploaded/1797841775583-dellivery_pack_v1.1.zip}"
 
 if [ -f data/sample_conversations.jsonl ]; then
   echo "Pilot data already present in data/ - nothing to do."
@@ -13,8 +13,9 @@ if [ -f data/sample_conversations.jsonl ]; then
 fi
 
 echo "Downloading pilot pack..."
-curl -L --fail -o /tmp/dellivery_pack.zip "$PACK_URL"
-unzip -o -j /tmp/dellivery_pack.zip -d data '*/client_brief.md' '*/kickoff_transcript.md' '*/ndr_events.jsonl' '*/sample_conversations.jsonl' '*/README.md'
-rm -f /tmp/dellivery_pack.zip
+archive=$(mktemp)
+trap 'rm -f "$archive"' EXIT
+curl -L --fail -o "$archive" "$PACK_URL"
+unzip -o -j "$archive" -d data 'client_brief.md' 'kickoff_transcript.md' 'ndr_events.jsonl' 'sample_conversations.jsonl' 'README.md'
 echo "Saved: client_brief.md kickoff_transcript.md ndr_events.jsonl sample_conversations.jsonl"
 echo "NOTE: data/ is gitignored - do not commit customer PII."

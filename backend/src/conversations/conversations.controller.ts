@@ -1,3 +1,4 @@
+import { greetingAudio, ringing } from './voice';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { Req, CanActivate, ExecutionContext, Injectable, UnauthorizedException, UseGuards } from '@nestjs/common';
 import { OperatorGuard, Reviewer } from '../ops/operator.guard';
@@ -154,6 +155,7 @@ export class ConversationsController {
     });
     if (!conv) throw new NotFoundException('Conversation not found');
     return {
+      voice: await ringing(this.prisma, conv),
       conversationId: conv.id,
       status: conv.status,
       language: conv.language,
@@ -162,6 +164,39 @@ export class ConversationsController {
       outcome: conv.outcome,
       messages: conv.messages.map((m) => this.toDto(m)),
     };
+  }
+
+  // Reviewers can advance the reminder clock only on untouched test shipments.
+  @UseGuards(OperatorGuard)
+  @Reviewer('conversation')
+  @Post('conversations/:id/test-call')
+  async testCall(@Param('id') id: string) {
+    const conv = await this.prisma.conversation.findFirst({
+      where: { id, source: 'REVIEW', status: 'AWAITING_CUSTOMER', reminderSentAt: null,
+        takenOverBy: null, shipment: { optedOut: false, tmsStatus: 'NDR' },
+        messages: { none: { role: 'CUSTOMER' } } }, include: { shipment: true },
+    });
+    if (process.env.VOICE_ENABLED === 'false' || !conv || !(await this.agent.sendReminder(conv))) {
+      throw new BadRequestException('Use a fresh test shipment with reminders enabled.');
+    }
+    return { chatToken: issueChat(id) };
+  }
+
+  @UseGuards(ChatGuard)
+  @Post('conversations/:id/call')
+  async respondToCall(@Param('id') id: string, @Body() body: unknown) {
+    const input = z.object({ action: z.enum(['answer', 'decline']) }).safeParse(body);
+    const conv = await this.prisma.conversation.findUnique({ where: { id }, include: { shipment: true } });
+    const call = conv && await ringing(this.prisma, conv);
+    if (!conv || !call || !input.success) throw new BadRequestException('Call unavailable');
+    const answered = input.data.action === 'answer';
+    const result = await this.prisma.timelineEvent.createMany({ skipDuplicates: true, data: [{
+      id: 'answer-' + id, conversationId: id, shipmentId: conv.shipmentId, actor: 'CUSTOMER', source: 'voice',
+      type: answered ? 'VOICE_ANSWERED' : 'VOICE_DECLINED',
+      description: answered ? 'Customer answered the in-app call' : 'Customer declined the in-app call',
+    }] });
+    if (!result.count) throw new BadRequestException('Call already handled');
+    return { audio: answered ? await greetingAudio(call.lang) : null };
   }
 
   /** Customer message -> agent replies (fully processed incl. TMS write-back). */

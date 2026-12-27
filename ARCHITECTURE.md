@@ -22,6 +22,10 @@ flowchart LR
   B --> W
   S[Reminder and delivery workers] <--> D
   S --> T
+  S -->|No reply| VQ[One voice offer in timeline]
+  VQ --> C
+  C -->|Fixed greeting only| GM[Gemini TTS or browser speech]
+  VQ -->|Configured AWB only| PH[Twilio test number]
 ```
 
 Next.js on Vercel proxies API requests to NestJS on Render. The grader can call Render directly. Prisma manages the Neon PostgreSQL schema. The guided demo runs separately in the browser.
@@ -51,5 +55,10 @@ See the [database schema](backend/prisma/schema.prisma), [ledger](backend/src/tm
 - Database-backed write intent and courier read-back add latency and consume the rate budget. They allow recovery after a lost receipt. A repeated booking uses the same AWB, date and slot identity. The recovery worker checks interrupted operations and routes unresolved cases to staff.
 - Local parsing keeps address processing inside the service. Limited optional model input reduces exposure and limits coverage of unfamiliar wording.
 - Polling compensates for missed webhooks. Free service sleep delays reminders and delivery checks. A single API replica keeps the in-process rate limiter and conversation locks coordinated.
-- A shared operator credential and expiring chat links simplify a sandbox pilot. Anyone holding a valid customer link can use it. Per-user roles, encrypted tenant credential storage and full tenant isolation remain production work.
+- Separate operator and restricted reviewer credentials plus expiring chat links simplify a sandbox pilot. Anyone holding a valid customer link can use it. Per-user roles, encrypted tenant credential storage and full tenant isolation remain production work.
 - The courier must report delivery before the desk counts a verified rescue. A confirmed reschedule alone records an intervention.
+
+
+## Voice and consent
+
+The reminder worker claims a unique call event for an unanswered conversation. The signed customer session can answer or decline once. Slot buttons submit an ordinary customer message and the orchestrator waits for confirmation. The Gemini request contains a fixed greeting and no shipment data. A short-lived failure cache prevents repeated provider calls. Optional phone requests use the configured test destination only. An uncertain call response is never retried automatically.

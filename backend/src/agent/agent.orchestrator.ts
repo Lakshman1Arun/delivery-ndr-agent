@@ -1,3 +1,4 @@
+import { offerCall } from '../conversations/voice';
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { OperationLedgerService } from '../tms/operation-ledger.service';
@@ -26,7 +27,7 @@ import { Brand, Conversation, Message, Shipment } from '@prisma/client';
  * A deterministic state machine owns the flow; the NLU (deterministic first,
  * optional LLM assist) fills structured data; every write goes through the
  * idempotent ledger; every customer-facing message is template-first and
- * content-guarded. See docs/technical-decisions.md for the reasoning.
+ * content-guarded. See ARCHITECTURE.md for the reasoning.
  */
 
 function replyLanguage(brand: Brand | null, preferred?: string | null, previous?: string | null): Language {
@@ -955,6 +956,7 @@ export class AgentOrchestrator {
 
   /** The one automated reminder (M3 + kickoff: "One reminder. Then it comes to my team."). */
   async sendReminder(conv: Conversation & { shipment: Shipment }): Promise<boolean> {
+    if (conv.reminderSentAt) return false;
     const brand = await this.policyFor(conv.shipment);
     if (brand?.maxReminders === 0) {
       // With reminders disabled, the silence deadline goes straight to the desk.
@@ -986,6 +988,9 @@ export class AgentOrchestrator {
         source: 'reminder',
         conversationId: conv.id,
       });
+      if (conv.status === 'AWAITING_CUSTOMER' && !conv.source.startsWith('EVAL')) {
+        await offerCall(this.prisma, conv.id).catch(() => this.logger.warn('Voice unavailable. Reminder and handoff retained.'));
+      }
       return true;
     });
   }

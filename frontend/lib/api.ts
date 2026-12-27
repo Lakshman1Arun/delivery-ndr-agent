@@ -62,6 +62,19 @@ export const api = {
     return chat;
   },
 
+  async testCall(id: string) {
+    const response = await opsFetch('/api/chat/conversations/' + encodeURIComponent(id) + '/test-call', { method: 'POST' });
+    const { chatToken } = await json<{ chatToken: string }>(response);
+    sessionStorage.setItem('chat:' + id, chatToken);
+    location.assign('/chat/' + encodeURIComponent(id));
+  },
+
+  async callResponse(id: string, action: 'answer' | 'decline') {
+    return json<{ audio: string | null }>(await fetch('/api/chat/conversations/' + encodeURIComponent(id) + '/call', {
+      method: 'POST', headers: chatHeaders(id), body: JSON.stringify({ action }),
+    }));
+  },
+
   async invite(id: string) {
     const res = await opsFetch('/api/chat/conversations/' + encodeURIComponent(id) + '/invite', { method: 'POST' });
     const { chatToken } = await json<{ chatToken: string }>(res);

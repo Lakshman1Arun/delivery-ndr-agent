@@ -1,218 +1,125 @@
-# Dellivery NDR Rescue Platform
+# Dellivery · NDR Rescue
 
-When a cash-on-delivery attempt fails, the desk has 30 minutes to contact the customer. This pilot handles replies in English, Hindi, Hinglish, Tamil and Tanglish, confirms the correction, then verifies it against a transport management system (TMS).
+An agent for failed cash-on-delivery shipments. It asks what went wrong in the customer's language, collects a correction, waits for confirmation and writes the result to the courier system. The desk tracks bookings separately from deliveries confirmed by the courier.
 
-**Try it in one minute** — open the guided demo at `/demo`. Pick a language, request another attempt, confirm, check the lost response and confirm again. The browser illustrates how two confirmations produce one booking. Press **Check final delivery** to see how a booking becomes a verified delivery. Reset and send STOP to see the suppression branch. All examples use fictional data.
+[Live Operations](https://delivery-ndr-agent-zeta.vercel.app/ops) · [Guided demo](https://delivery-ndr-agent-zeta.vercel.app/demo) · [API health](https://dellivery-ndr-api-flbk.onrender.com/api/health) · [Discovery](docs/discovery.md) · [Architecture](ARCHITECTURE.md)
 
 ## Reviewer access and test logins
 
-- [Live demo](https://delivery-ndr-agent-zeta.vercel.app/demo) opens without signing in. Choose a language, confirm the slot, check the lost receipt, repeat confirmation and check final delivery. The example uses fictional browser data.
-- [Live Operations](https://delivery-ndr-agent-zeta.vercel.app/ops) accepts the reviewer key supplied with the submission. The old `/review` link redirects here. Use **Create test shipment** → **Open customer chat**, send “Tomorrow evening please” and confirm. Go back to the shipment to see the TMS ledger. For human handoff, take over a fresh test case before sending a customer message.
-- Reviewers see live metrics, the queue, masked shipment details and brand settings. Ordinary cases are read-only with message contents hidden. All users of the shared reviewer key can access the same reviewer test cases. Use fictional data only. The operator key controls the full sandbox and must stay private.
-- Customer access uses a private 24-hour link. In Operations, open Shipments, choose a customer case and select **Copy 24-hour chat link**.
-- [Grading API](https://dellivery-ndr-api-flbk.onrender.com/api/health) uses the origin `https://dellivery-ndr-api-flbk.onrender.com`. Submit the sandbox tenant key in the start request as documented below. Free hosting can take about a minute to wake.
+Enter the **reviewer key** supplied with the submission at **Operations → Sign in**. No username is needed. Reviewers use the live dashboard, real PostgreSQL records and a courier sandbox. They can inspect masked cases and brand policies. They can write only to shared reviewer test cases. Use fictional information.
+
+The operator key also permits feed sync, brand edits and ordinary shipment changes. Keep it private. Customer links expire after 24 hours. The key-free guided demo uses fictional browser data.
+
+## Live demo
+
+1. Open [API health](https://dellivery-ndr-api-flbk.onrender.com/api/health) first. Wait for `status: ok` and `db: up` if the service is waking.
+2. Sign in and select **Create test shipment**. The courier generates a fresh tracking number (AWB) and failed-delivery event (NDR).
+3. On the untouched shipment choose **Test no-reply call**. This advances the real one-reminder workflow for this test case. Answer within two minutes, choose **Evening**, read the proposed date and confirm in chat. No booking is made simply by answering.
+4. Use browser Back to inspect **Reattempt booked**, the slot in IST, the ledger and the shipment timeline. **Check delivery** reads courier status. A booking alone does not prove delivery.
+5. Select **Dashboard → Run replay**. This controlled failure test uses the real ledger and a simulated courier in a rolled-back transaction. Two confirmations and a lost response should yield one write, verified read-back and a blocked repeat.
+6. Create another test shipment for **Take over**. Copy the customer link to a private window, send a customer message, then reply from Ops. The AI stays silent until **Release to AI**. Allow 20 seconds between test shipment creations.
+
+For the regular chat path, choose **Open customer chat** instead of the call and try “Kal shaam ko bhej do”. Ask to change the time before confirming. Use a fresh case for STOP.
+
+<details>
+<summary>See the pilot screens</summary>
+
+| Operations | Shipment detail | Tamil chat |
+|---|---|---|
+| ![Dashboard](docs/assets/ops-dashboard.png) | ![Shipment details](docs/assets/ops-detail.png) | ![Tamil chat](docs/assets/chat-tamil-final.png) |
+
+[Shipment list](docs/assets/ops-shipments.png)
+
+</details>
+
+## 20-minute technical walkthrough
+
+| Time | What to demonstrate | What to explain |
+|---|---|---|
+| 0–2 min | [Discovery note](docs/discovery.md) | Why unreachable COD customers lead to returns, the ₹150–₹200 exposure and the four-week success targets |
+| 2–5 min | Create a case, open the timeline and show the AWB | [Ingestion](backend/src/ndr/ndr.service.ts) scans paginated events, deduplicates IDs and covers dropped webhooks |
+| 5–9 min | Run the no-reply call, select a slot, change it and approve | [Orchestrator](backend/src/agent/agent.orchestrator.ts) maintains the proposal, applies brand rules and requires explicit confirmation |
+| 9–12 min | Show **Run replay** and the ledger | [Write recovery](backend/src/tms/operation-ledger.service.ts) checks a lost receipt against the requested outcome before retrying |
+| 12–15 min | Show filters, takeover, release and STOP | [Permissions](backend/src/ops/operator.guard.ts), signed links, opt-out and the boundary between the agent and an operator |
+| 15–18 min | Compare interventions with verified deliveries | [Delivery checks](backend/src/delivery-check/delivery-check.service.ts), RTO rate, resolution time and why a booking is not a proven saving |
+| 18–20 min | Show the [evaluation harness](backend/src/eval/run-eval-cli.ts) and one [failure test](backend/test/integration/tms-client-reliability.e2e-spec.ts) | Explain the simulation result, calendar sensitivity, costs and what requires production validation |
 
 ## Feature status
 
-| Area | Status and evidence |
+| Requirement | Implementation and evidence |
 |---|---|
-| Discovery and architecture | [Pilot scope and metrics](docs/discovery.md) · [System design](ARCHITECTURE.md) |
-| NDR ingestion and TMS writes | Implemented. One hosted Hinglish test confirmed a booking and repeated confirmation left the booking and timeline length unchanged. |
-| Customer agent | Implemented multilingual chat, corrections, confirmation, reminder, handoff and STOP. The synthetic harness checks opt-out, silence and refusal. |
-| Operations | Implemented queue, metrics, takeover, brand controls, ledger replay and delivery checks. The optional status webhook requires a courier adapter. |
-| Bonus | PIN serviceability and native Hindi and Tamil responses implemented. Voice calling is outside pilot scope. |
+| M1 · Discovery | [Users, workflow, targets, scope, risks and assumptions](docs/discovery.md) |
+| M2 · TMS | [HTTP client](backend/src/tms/tms-client.service.ts) with rate limiting, pagination, backoff, idempotency keys and read-back on uncertain writes |
+| M3 · Agent | Reason-specific opening, English, Hindi, Hinglish, Tamil and Tanglish, scheduling, address and PIN validation, landmarks, prepaid, refusal, abuse, one reminder and handoff. See [agent](backend/src/agent) and [scheduler](backend/src/reminders/reminders.service.ts). |
+| M4 · Write-back | [Ledger and recovery](backend/src/tms/operation-ledger.service.ts), shipment history, courier verification and RTO |
+| M5 · Operations | [Dashboard](frontend/app/ops), queue, filters, conversation, takeover, resolution time, contacted, resolved and rescued metrics |
+| M6 · Safety | [PII masking and content checks](backend/src/safety), opt-out, no refund or discount promises, restricted keys and scoped customer links |
+| G1 · Evaluation | 300-case harness, per-outcome accuracy and estimated ₹ model cost per successful intervention |
+| G2 · Brands | [Brand settings](backend/src/brands/brands.controller.ts) and [enforcement tests](backend/test/integration/brand-policy.e2e-spec.ts) for languages, actions, reminders and tone |
+| Bonus | PIN serviceability, Hindi and Tamil script, in-app voice calls and an opt-in outbound phone test adapter |
 
-## AI usage log
+## Calling and Gemini
 
-This summary covers development assistance and runtime behavior for this submission.
+A customer who has never replied can receive one in-app call alongside the scheduled reminder. Their signed chat must be open to see the call. The two-minute offer expires, and the existing handoff deadline still applies. Declining a call never cancels the order. The chat accepts STOP. Call offers and responses appear in the timeline.
 
-| Stage | AI use | Verification |
-|---|---|---|
-| Development | OpenAI Codex assisted with implementation, debugging, documentation, multilingual rules and test cases. | TypeScript builds, focused tests and Docker builds |
-| Review | Codex agents reviewed security, first-time usability and rubric coverage. Findings informed chat isolation, error handling and the demo. | Route tests with PostgreSQL and a simulated courier, plus a hosted sandbox booking |
-| Runtime | Local rules extract slots and addresses. An optional OpenAI-compatible provider can classify inconclusive, restricted vocabulary messages. Optional rephrasing is limited to eligible generic prompts. | The deterministic agent works without model credentials. Historical simulation figures below use this mode. |
-
-## Verification checklist
-
-| Check | Expected result | If it fails |
-|---|---|---|
-| Open [frontend health](https://delivery-ndr-agent-zeta.vercel.app/api/health) and [API health](https://dellivery-ndr-api-flbk.onrender.com/api/health) | Both show `status: ok` and `db: up` | Retry after the API wakes. If only frontend health fails, check BACKEND_URL and redeploy the frontend. |
-| Sign in to Operations and select **Run replay** | Two confirmations, one TMS write, verified read-back and blocked repeat | Check the API logs and database migrations. The replay uses a simulated courier and rolls back its records. |
-| Select **Sync NDRs** and check **Shipments** | Open shipments appear after import. The priority queue can be empty while customers are deciding. | If the count stays at zero, check the sandbox key and backend poll logs. |
-| Take over a fresh sandbox chat and send a customer message | The transcript receives the message and the bot stays silent. Release to resume automation. | Verify the same tracking number in both views. |
-| Confirm a new slot on a disposable shipment | One completed booking in the ledger. Delivery remains pending until the courier reports delivery. | If verification is pending, check courier state before any manual correction. |
-| Send STOP, then send another message via the grading endpoint | One acknowledgement, then an empty messages array | Check the opt-out record and the conversation ID. Use a new sandbox order for further testing. |
-
-### Reviewer shortcuts
-
-- **Public preview** — import the GitHub repository into Vercel. Choose `frontend` as Root Directory, select Next.js and leave environment variables empty. Share the resulting `/demo` link. No database, sandbox key or operator key is required for this path.
-- **Full submission** — use Docker locally or connect Vercel to the separately hosted NestJS service and PostgreSQL. [Deployment steps](docs/submission.md)
-- **Operator walkthrough** — open `/ops` and click **Run replay**. The real ledger handles a lost response and a duplicate confirmation using the simulated courier. The transaction rolls back. In a live sandbox, choose **Open a fresh customer chat**, confirm a slot, then use **Check delivery** on the shipment. The queue ranks contact deadlines, write errors, human handoffs and pending verifications. Brand and reason groups flag repeat failures.
-- **Evidence** — [PostgreSQL replay test](backend/test/integration/eval-endpoints.e2e-spec.ts), [queue and parser regressions](backend/test/unit/critical.spec.ts), [GitHub Actions](.github/workflows/checks.yml). The public demo is scripted. Only the full stack exercises NestJS, PostgreSQL and the ledger.
-
-```
-TMS sandbox (poll, dedup)          customer chat (WhatsApp-style web)         ops console
-   NDR events ──► ndr ingestion ──► conversation agent ──► idempotent write-back ──► live list
-                   (state machine  (deterministic multilingual NLU,            + timeline
-                    + dedup)        optional LLM assist, safety-guarded)        + human takeover
-```
-
-| Layer | Stack |
-|---|---|
-| Backend API | NestJS (TypeScript), Prisma ORM, PostgreSQL, zod |
-| Frontend | Next.js (App Router), Tailwind CSS, Recharts, Lucide icons |
-| Agent | Deterministic conversation state machine + multilingual rule NLU (en / hi / Hinglish / ta) + optional LLM assist (OpenAI-compatible provider) |
-| Infra | Docker, Docker Compose, env-based config, health checks |
-
-**New to enterprise development?** Read [`docs/beginners-guide.md`](docs/beginners-guide.md) — every concept used here is explained in plain words, plus a step-by-step local setup.
-
----
+- Set `GEMINI_API_KEY` on the backend for the spoken greeting. The default `GEMINI_TTS_MODEL` is `gemini-3.1-flash-tts-preview`. Only fixed English, Hindi or Tamil scripts are sent. Clips are cached per language. If the provider is unavailable, the page tries browser speech and keeps visible choices. Tap **Listen** if autoplay is blocked. This is a guided call with tap responses and chat confirmation.
+- For an actual phone notification, configure `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM`, `VOICE_TEST_TO` and `VOICE_TEST_AWB` on the backend. Use a consenting tester's verified number in E.164 format. Set the exact untouched test AWB before the reminder. Only that AWB can trigger a call to the fixed number. The phone prompt directs the tester back to chat. The provider may charge for calls. A provider acceptance is recorded separately from proof of answer.
+- Phone dialing stays off without that configuration. `VOICE_ENABLED=false` disables both call paths. Automated evaluation does not initiate calls. Never put credentials in frontend settings.
 
 ## Local setup
 
-Prerequisites include Docker Engine with Compose v2, Git, Bash, OpenSSL, curl, Python 3 and an internet connection. Start from the [environment template](.env.example).
+Install Docker with Compose v2, Git, Bash, curl, Python 3 and OpenSSL. Start from [.env.example](.env.example).
 
 ```bash
-# 1) clone this repo, then:
 cp -n .env.example .env
-
-# 2) create your own TMS sandbox key and paste it into .env as TMS_API_KEY
 bash scripts/setup-tms-tenant.sh
-
-# 3) Start Docker and generate OPS_API_KEY once
+# Paste the returned TMS_API_KEY into .env.
+openssl rand -hex 32
+# Save this separate value as REVIEWER_API_KEY in .env.
 bash scripts/start-local.sh
 ```
 
-The console at `/ops` accepts the operator or reviewer key from the root `.env` file. Set `REVIEWER_API_KEY` to a separate value generated with `openssl rand -hex 32`. Set it on the backend only. Leaving it empty disables reviewer login. Compose binds both ports to loopback.
+The launcher generates OPS_API_KEY if needed. Set different keys of at least 32 characters. Leaving REVIEWER_API_KEY empty disables reviewer access. Open [local Ops](http://localhost:3000/ops) or [local health](http://localhost:4000/api/health). Operators can use **Sync NDRs from TMS** to import open failures. A clear queue can mean customers are still deciding.
 
-Then open:
+For hosting, follow [Render, Neon and Vercel setup](docs/free-hosting.md). The Next.js project uses `frontend` as its root and `BACKEND_URL` as the API origin without `/api`. Use a separate sandbox for judging. Free services may sleep, which delays polling and reminders.
 
-- **Ops console + customer chat**: http://localhost:3000
-- **API health**: http://localhost:4000/api/health
+## Grading contract
 
-Sign into **Ops** and select **Open a fresh customer chat**. To share a link, open **Shipments**, select a shipment and choose **Copy 24-hour chat link**. Older links require a fresh invitation.
+Set `ENABLE_EVAL_ENDPOINTS=true` on the isolated grading backend. The grader supplies its own TMS sandbox key. The hosted origin is `https://dellivery-ndr-api-flbk.onrender.com`.
 
-For a specific test shipment, create a sandbox NDR. In the same signed-in tab, open the landing page and enter its tracking number (AWB).
+```text
+POST /api/eval/conversations
+{"awb":"...","tms_api_key":"..."}
+→ {"conversation_id":"...","messages":[{"text":"..."}]}
+
+POST /api/eval/conversations/{id}/messages
+{"text":"Kal shaam ko bhej do"}
+→ {"messages":[{"text":"..."}]}
+```
+
+The second endpoint waits for the agent's actions, including write-back. See [API details](docs/api.md).
+
+## Tests and evaluation
+
+Use a disposable PostgreSQL database for tests. Integration fixtures can remove test data. Set DATABASE_URL in the backend shell first.
 
 ```bash
-KEY=...your TMS_API_KEY from .env...
-curl -sS -X POST https://d2fx6o52qv8n2b.cloudfront.net/v1/sandbox/ndr \
-  -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
-  -d '{"reason_code":"CUSTOMER_NOT_REACHABLE","language":"hinglish"}'
-# copy the "awb" from the response into http://localhost:3000
-```
-
-Try it in any language: *"kal shaam bhej do"*, *"कल शाम को भेज दीजिए"*, *"நாளை மாலை அனுப்புங்கள்"*, or "deliver tomorrow evening".
-
-### Show a recovery to a reviewer
-
-In **Ops → Run replay**, check that a lost receipt and a second confirmation produce one booking. Open a shipment to see the ledger and the source of the latest courier check. For a manual correction, select the agreed date and time in IST. The desk separates booked attempts from verified deliveries. [Courier notifications and restart recovery](docs/api.md#courier-notifications-and-recovery) explain what happens during an outage.
-
-### Screenshots
-
-| Ops dashboard | Shipment detail + takeover | Customer chat (Tamil) |
-| --- | --- | --- |
-| ![dashboard](docs/assets/ops-dashboard.png) | ![detail](docs/assets/ops-detail.png) | ![chat](docs/assets/chat-tamil-final.png) |
-
----
-
-## The exact evaluation endpoints
-
-Enabled with `ENABLE_EVAL_ENDPOINTS=true` on an isolated evaluation deployment:
-
-```
-POST /api/eval/conversations               {"awb": "...", "tms_api_key": "..."}
-  -> {"conversation_id": "...", "messages": [{"text": "..."}]}
-
-POST /api/eval/conversations/{id}/messages {"text": "kal shaam bhej do"}
-  -> {"messages": [{"text": "..."}]}
-```
-
-The message endpoint returns only after **all** actions triggered by the message — including the TMS write-back and its read-back verification — have finished. Repeated requests never duplicate operations; a TMS that loses a successful write's response is reconciled by reading the shipment state back (never re-written blind).
-
-## Deploy
-
-See [free hosting steps](docs/free-hosting.md) and [the hosting guide](docs/submission.md) for GitHub, Vercel and the connected API. Enable evaluation only in an isolated grading environment.
-
-## Tests, evaluation, evidence
-
-```bash
-# inside backend/ with npm ci and a dedicated test database
-npm run build && npm test
-# Point DATABASE_URL at a disposable test database. Integration tests clear test rows.
+bash scripts/fetch-pilot-data.sh
+cd backend
+npm ci
 npm run db:migrate
+npm run build
+npm test
 npm run test:int
-npm run eval:sim -- --file=test/fixtures/synthetic.jsonl
-# With the separate pilot pack installed:
 npm run eval:sim -- --file=../data/sample_conversations.jsonl
-npm run eval:live  # explicitly writes to the configured sandbox
 ```
 
-### Submission evidence
+The 27 December 2026 deterministic simulation matched **300/300** expected outcomes from pilot pack v1.1. It reported 15/15 compliant opt-outs, zero invalid TMS actions, zero duplicate writes and zero unsafe promise flags. The simulator loses every fifth successful write response. The result is date-sensitive, especially when a requested slot lands on Sunday. Hidden tests and live courier failures can produce different results.
 
-Run the full test suite on a disposable database. Earlier runs covered **64 unit tests and 33 integration tests**. See the checks workflow for the submitted revision. These include the two exact evaluation endpoints, retry and reconciliation, a cached shipment from a different sandbox, duplicate confirmation, customer takeover, STOP and automatic delivery checks.
+The harness counted 183 reattempt, address and prepaid outcomes. Its ₹0 model cost per intervention reflects disabled language-model calls. Actual delivery success, voice, infrastructure and operator costs require separate measurement. The harness writes reports locally under the ignored `backend/eval-results/` directory. `npm run eval:live` creates sandbox orders and consumes API quota.
 
-| Pilot replay | Passed | What happened |
-|---|---:|---|
-| Monday, 21 Dec 2026 | 300/300 | All requests matched the supplied labels. |
-| Saturday, 26 Dec 2026 | 253/300 | 47 requests targeted Sunday. The agent proposed Monday and required explicit confirmation. The grader expected the original date. |
+## AI usage log
 
-Both simulations used the same 300 cases and an isolated database with the LLM disabled. Each recorded 15/15 opt-outs, zero duplicate or invalid courier writes and zero prohibited promises detected. The simulator lost every fifth applied write response. ₹0 covers model usage only. Only the courier’s DELIVERED status counts as verified delivery.
-
-[Full results and scoring](docs/evaluation.md) · [Per-action results](docs/eval-report-simulation.md) · [Operator walkthrough](docs/submission.md)
-
-## Repository map
-
-```
-backend/
-  prisma/schema.prisma          # shipments, conversations, messages, timeline, Operation ledger…
-  src/tms/                      # TMS client (retries/backoff/rate limit/pagination) + operation ledger
-  src/agent/                    # orchestrator, state machine, multilingual NLU, templates, LLM provider
-  src/safety/                   # PII masking, content guard (STOP/abuse/forbidden promises), language detection
-  src/ndr/  src/reminders/      # ingestion poller + webhook; one-reminder scheduler + ops handoff
-  src/eval/                     # EXACT eval endpoints + eval harness (sim + live) + simulator (test double)
-  src/ops/                      # console API: metrics, filters, detail, takeover, operator actions
-  test/unit/  test/integration/
-frontend/
-  app/chat/[id]/                # WhatsApp-style customer chat
-  app/ops/…                     # dashboard, shipments table, shipment detail (+takeover), brands
-docker-compose.yml              # db + backend + frontend, one command
-docs/                           # discovery, technical decisions, api, evaluation, deployment,
-                                # beginners guide, walkthrough prep, implementation status
-```
-
-## Key design decisions (short version)
-
-1. **Deterministic-first agent** — a state machine + rule-based multilingual NLU; the optional LLM only assists extraction on inconclusive input and may only *rephrase* template drafts. Addresses never leave the system (legal). See the two calendar runs above. Full reasoning: `docs/technical-decisions.md`.
-2. **Idempotency is a durable ledger** — deterministic operation IDs (booking identity uses AWB, date and slot) sent as the TMS `Idempotency-Key`, intents persisted before calls, every write verified by read-back, ambiguous outcomes reconciled from the TMS state. The regression suite checks repeated confirmation and lost responses.
-3. **Message safety** — every outgoing message passes a forbidden-promises guard (refunds, discounts, free delivery, invented payments); 0 violations across 300 conversations in 4 languages.
-4. **STOP works in any state** — even after resolution; TMS opt-out + audit record + ack, nothing further.
-
-## Configuration highlights
-
-| Env | Default | Purpose |
-|---|---|---|
-| `TMS_API_KEY` | – | Your sandbox tenant key (create via `scripts/setup-tms-tenant.sh`) |
-| `ENABLE_EVAL_ENDPOINTS` | false | Enable only for isolated grading |
-| `OPS_API_KEY` | required | Private operator bearer key, at least 32 characters |
-| `REVIEWER_API_KEY` | optional | Separate restricted reviewer key, at least 32 characters. Rotate after judging. |
-| `REMINDER_DELAY_MINUTES` | 240 | One reminder after this much silence (set 1 for demos) |
-| `OPT_OUT_SCOPE` | shipment | `shipment` for sandbox / `customer` for production — both implemented |
-| `LLM_API_KEY` | – | Optional assist (any OpenAI-compatible endpoint incl. GLM, Groq, Ollama) |
-
-Backend settings: `backend/.env.example` and `docs/deployment.md`.
-
-## Docs index
-
-- [Discovery note](docs/discovery.md) — users, workflows, metrics, scope, risks, kickoff findings
-- [Technical decisions](docs/technical-decisions.md) — the 12 decisions and their reasons
-- [API reference](docs/api.md) — every endpoint, the metrics definitions
-- [Evaluation harness](docs/evaluation.md) — modes, grading rules, latest results
-- [Deployment](docs/deployment.md) — Railway / Render / Docker, with a smoke test
-- [Beginner's guide](docs/beginners-guide.md) — enterprise concepts in plain words
-- [Walkthrough prep](docs/walkthrough-prep.md) — the role-play, scoping answers, week-1 metrics
-- [Implementation status](docs/implementation-status.md) — requirement by requirement, with evidence
-
-## Notes on data & secrets
-
-The pilot datasets (2,000 NDR events, 300 conversations) are downloaded into `data/` via `scripts/fetch-pilot-data.sh` and are **gitignored** — do not commit customer data. No API keys are committed; `.env` is ignored by git. The sandbox is required for connected courier actions. Model access is optional.
+- OpenAI Codex assisted implementation, failure analysis, tests, browser verification, documentation and reviewer access controls.
+- Runtime parsing and policy enforcement run locally. An optional OpenAI-compatible model helps with restricted ambiguous inputs. Optional rephrasing is limited to eligible prompts. The ledger and state machine control courier writes.
+- Gemini TTS optionally voices predefined scripts. Automated provider tests use mocked responses and never dial a customer.
