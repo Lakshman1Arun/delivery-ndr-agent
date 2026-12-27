@@ -4,6 +4,44 @@ When a cash-on-delivery attempt fails, the desk has 30 minutes to contact the cu
 
 **Try it in one minute** — open the guided demo at `/demo`. Pick a language, request another attempt, confirm, check the lost response and confirm again. The browser illustrates how two confirmations produce one booking. Press **Check final delivery** to see how a booking becomes a verified delivery. Reset and send STOP to see the suppression branch. All examples use fictional data.
 
+## Reviewer access and test logins
+
+- [Live demo](https://delivery-ndr-agent-zeta.vercel.app/demo) opens without signing in. Choose a language, confirm the slot, check the lost receipt, repeat confirmation and check final delivery. The example uses fictional browser data.
+- [Operations](https://delivery-ndr-agent-zeta.vercel.app/ops) accepts a single operator key. Request it through the private submission channel. There is no username field. The key grants write access to the sandbox. For local review, run the setup below and use the generated OPS_API_KEY in your local .env.
+- Customer access uses a private 24-hour link. In Operations, open Shipments, choose a customer case and select **Copy 24-hour chat link**.
+- [Grading API](https://dellivery-ndr-api-flbk.onrender.com/api/health) uses the origin `https://dellivery-ndr-api-flbk.onrender.com`. Submit the sandbox tenant key in the start request as documented below. Free hosting can take about a minute to wake.
+
+## Feature status
+
+| Area | Status and evidence |
+|---|---|
+| Discovery and architecture | [Pilot scope and metrics](docs/discovery.md) · [System design](ARCHITECTURE.md) |
+| NDR ingestion and TMS writes | Implemented. One hosted Hinglish test confirmed a booking and repeated confirmation left the booking and timeline length unchanged. |
+| Customer agent | Implemented multilingual chat, corrections, confirmation, reminder, handoff and STOP. The synthetic harness checks opt-out, silence and refusal. |
+| Operations | Implemented queue, metrics, takeover, brand controls, ledger replay and delivery checks. The optional status webhook requires a courier adapter. |
+| Bonus | PIN serviceability and native Hindi and Tamil responses implemented. Voice calling is outside pilot scope. |
+
+## AI usage log
+
+This summary covers development assistance and runtime behavior for this submission.
+
+| Stage | AI use | Verification |
+|---|---|---|
+| Development | OpenAI Codex assisted with implementation, debugging, documentation, multilingual rules and test cases. | TypeScript builds, focused tests and Docker builds |
+| Review | Codex agents reviewed security, first-time usability and rubric coverage. Findings informed chat isolation, error handling and the demo. | Route tests with PostgreSQL and a simulated courier, plus a hosted sandbox booking |
+| Runtime | Local rules extract slots and addresses. An optional OpenAI-compatible provider can classify inconclusive, restricted vocabulary messages. Optional rephrasing is limited to eligible generic prompts. | The deterministic agent works without model credentials. Historical simulation figures below use this mode. |
+
+## Verification checklist
+
+| Check | Expected result | If it fails |
+|---|---|---|
+| Open [frontend health](https://delivery-ndr-agent-zeta.vercel.app/api/health) and [API health](https://dellivery-ndr-api-flbk.onrender.com/api/health) | Both show `status: ok` and `db: up` | Retry after the API wakes. If only frontend health fails, check BACKEND_URL and redeploy the frontend. |
+| Sign in to Operations and select **Run replay** | Two confirmations, one TMS write, verified read-back and blocked repeat | Check the API logs and database migrations. The replay uses a simulated courier and rolls back its records. |
+| Select **Sync NDRs** and check **Shipments** | Open shipments appear after import. The priority queue can be empty while customers are deciding. | If the count stays at zero, check the sandbox key and backend poll logs. |
+| Take over a fresh sandbox chat and send a customer message | The transcript receives the message and the bot stays silent. Release to resume automation. | Verify the same tracking number in both views. |
+| Confirm a new slot on a disposable shipment | One completed booking in the ledger. Delivery remains pending until the courier reports delivery. | If verification is pending, check courier state before any manual correction. |
+| Send STOP, then send another message via the grading endpoint | One acknowledgement, then an empty messages array | Check the opt-out record and the conversation ID. Use a new sandbox order for further testing. |
+
 ### Reviewer shortcuts
 
 - **Public preview** — import the GitHub repository into Vercel. Choose `frontend` as Root Directory, select Next.js and leave environment variables empty. Share the resulting `/demo` link. No database, sandbox key or operator key is required for this path.
@@ -31,7 +69,7 @@ TMS sandbox (poll, dedup)          customer chat (WhatsApp-style web)         op
 
 ## Local setup
 
-Prerequisites: Docker Engine with Compose v2, Git, an internet connection.
+Prerequisites include Docker Engine with Compose v2, Git, Bash, OpenSSL, curl, Python 3 and an internet connection. Start from the [environment template](.env.example).
 
 ```bash
 # 1) clone this repo, then:
@@ -177,4 +215,4 @@ Backend settings: `backend/.env.example` and `docs/deployment.md`.
 
 ## Notes on data & secrets
 
-The pilot datasets (2,000 NDR events, 300 conversations) are downloaded into `data/` via `scripts/fetch-pilot-data.sh` and are **gitignored** — do not commit customer data. No API keys are committed; `.env` is ignored by git. The TMS sandbox is the only external dependency.
+The pilot datasets (2,000 NDR events, 300 conversations) are downloaded into `data/` via `scripts/fetch-pilot-data.sh` and are **gitignored** — do not commit customer data. No API keys are committed; `.env` is ignored by git. The sandbox is required for connected courier actions. Model access is optional.
