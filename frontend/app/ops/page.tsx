@@ -100,11 +100,11 @@ export default function DashboardPage() {
       <div className="mb-6 flex flex-wrap gap-2 items-center justify-between">
         <div>
           <h1 className="text-xl font-bold text-slate-900">NDR rescue dashboard</h1>
-          <p className="text-sm text-slate-500">{reviewer ? 'Browse existing cases in read-only mode. Create a test shipment to chat, take over and write to the courier sandbox.' : 'Open a priority case to see the next step. Metrics refresh automatically.'}</p>
+          <p className="text-sm text-slate-500">{reviewer ? 'Browse existing cases in read-only mode. Create a test shipment to chat, take over and write to the courier sandbox.' : 'Start chat picks an untouched shipment. Create test shipment generates a new AWB and opens its Ops record.'}</p>
         </div>
         <button type="button" disabled={opening} onClick={() => openCase(reviewer)}
           className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-60">
-          {opening ? 'Checking courier…' : reviewer ? 'Create test shipment' : 'Open a fresh customer chat'}
+          {opening ? 'Checking courier…' : reviewer ? 'Create test shipment' : 'Start chat for an existing AWB'}
         </button>
         {!reviewer && (
           <button type="button" disabled={opening} onClick={() => openCase(true)}

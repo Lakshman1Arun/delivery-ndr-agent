@@ -14,10 +14,11 @@ export function prepare() {
   return pending ??= load().catch(error => { pending = undefined; throw error; });
 }
 
-type Choice = 'yes' | 'no' | 'stop' | 'unknown' | 'denied' | 'unavailable' | 'missing';
+type Choice = 'yes' | 'no' | 'stop' | 'unknown' | 'quiet' | 'denied' | 'unavailable' | 'missing';
 
-export function listen(ready: () => void, done: (choice: Choice) => void) {
+export function listen(ready: () => void, done: (choice: Choice) => void, onLevel: (percent: number) => void) {
   let ended = false;
+  let heardSound = false;
   let model: Awaited<ReturnType<typeof load>> | undefined;
   let timer: ReturnType<typeof setTimeout>;
   function stop() {
@@ -38,18 +39,30 @@ export function listen(ready: () => void, done: (choice: Choice) => void) {
     if (ended) return;
     const labels = model.wordLabels();
     timer = setTimeout(() => finish('unavailable'), 25000);
-    await model.listen(async ({ scores }) => {
+    await model.listen(async ({ scores, spectrogram }) => {
       if (ended) return;
+      // Reuse the recognizer's last four FFT frames, without opening a second mic.
+      if (spectrogram) {
+        const { data, frameSize } = spectrogram;
+        let peak = -90;
+        for (let i = Math.max(0, data.length - frameSize * 4); i < data.length; i++) {
+          if (data[i] < 0) peak = Math.max(peak, data[i]);
+        }
+        if (peak > -65) heardSound = true;
+        onLevel(Math.min(100, Math.round((peak + 90) * 1.5)));
+      }
       const probabilities = scores as Float32Array;
       const index = probabilities.indexOf(Math.max(...probabilities));
       const word = labels[index];
       if (probabilities[index] >= 0.68 && (word === 'yes' || word === 'no')) finish(word);
       if (word === 'stop' && probabilities[index] >= 0.78) finish('stop');
-    }, { probabilityThreshold: 0.68, overlapFactor: 0.8, audioTrackConstraints: { echoCancellation: true } });
+    }, { includeSpectrogram: true, invokeCallbackOnNoiseAndUnknown: true,
+      probabilityThreshold: 0, overlapFactor: 0.8, suppressionTimeMillis: 0,
+      audioTrackConstraints: { echoCancellation: true } });
     if (ended) return stop();
     clearTimeout(timer);
     ready();
-    timer = setTimeout(() => finish('unknown'), 10000);
+    timer = setTimeout(() => finish(heardSound ? 'unknown' : 'quiet'), 10000);
   }
   void start().catch(error => {
     const name = String(error?.name ?? '');

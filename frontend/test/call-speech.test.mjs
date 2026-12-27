@@ -60,3 +60,18 @@ test('mic denial and browser absence leave choices available, and interim text i
   mic.onresult(phrase(true));
   assert.deepEqual(seen, ['unavailable', 'unavailable', 'yes']);
 });
+
+test('English browser retry handles a negative answer once and ignores late results', () => {
+  let mic;
+  globalThis.window = { SpeechRecognition: class {
+    start() { mic = this; this.onstart(); }
+    abort() { this.onend(); }
+  } };
+  const events = [];
+  listenForChoice('en-IN', answer => events.push(answer), () => events.push('ready'));
+  assert.equal(mic.lang, 'en-IN');
+  for (const transcript of ['No thanks.', 'yes']) {
+    mic.onresult({ results: [{ isFinal: true, 0: { transcript } }] });
+  }
+  assert.deepEqual(events, ['ready', 'no']);
+});

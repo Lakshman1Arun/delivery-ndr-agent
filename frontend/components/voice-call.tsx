@@ -21,6 +21,8 @@ export function VoiceCall({ id, offer, send }: {
   const player = useRef<HTMLAudioElement>(null);
   const active = useRef(false);
   const [listening, setListening] = useState(false);
+  const [level, setLevel] = useState<number | null>(null);
+  const [offerBrowser, setOfferBrowser] = useState(false);
   const stopSpeech = useRef<(() => void) | null>(null);
   const stopMic = useRef<(() => void) | null>(null);
   const playback = useRef(0);
@@ -40,7 +42,10 @@ export function VoiceCall({ id, offer, send }: {
   }, []);
 
   const call = current ?? offer;
-  if (!call || phase === 'done') return null;
+  if (!call) return null;
+  if (phase === 'done') return note ? (
+    <p role="status" className="bg-teal-950 px-4 py-2 text-center text-sm text-white">{note}</p>
+  ) : null;
   const [answer, decline, ...options] = labels[call.lang];
   const locale = call.lang + '-IN';
   const evening = call.date + ' ' + options[2];
@@ -81,9 +86,11 @@ export function VoiceCall({ id, offer, send }: {
     });
   }
 
-  async function listen(english = false) {
+  async function listen(mode: 'offline' | 'browser') {
     silence();
     setNote('');
+    setLevel(null);
+    setOfferBrowser(false);
     setListening(!listening);
     if (listening) return;
     const turn = playback.current;
@@ -92,19 +99,22 @@ export function VoiceCall({ id, offer, send }: {
       setListening(false);
       if (choice === 'stop') return finish('STOP');
       if (choice === 'yes') return finish(evening);
-      if (choice === 'no') return finish();
+      if (choice === 'no') return finish(undefined, 'Heard “No”. Your delivery is unchanged.');
       if (choice === 'denied') return setNote('Allow microphone access in the site settings, then tap Speak again.');
       if (choice === 'missing') return setNote('No microphone found. Connect one and try again.');
-      if (choice === 'unknown') return setNote('Please say just yes or no, or tap a time.');
-      setNote(!english && call?.lang !== 'en'
-        ? 'Browser speech recognition is unavailable here. Try "Speak English offline" or use the buttons below.'
-        : 'Microphone unavailable. Use the buttons below.');
+      if (mode === 'offline' && call?.lang === 'en' &&
+          ('SpeechRecognition' in window || 'webkitSpeechRecognition' in window)) setOfferBrowser(true);
+      if (choice === 'quiet') return setNote('The microphone was quiet. Check mute or move closer, then tap Speak.');
+      if (choice === 'unknown') return setNote('I couldn’t tell which answer you gave. Tap Speak to retry or choose below.');
+      setNote(mode === 'browser'
+        ? 'Browser recognition unavailable. Try offline English or choose below.'
+        : 'Offline recognition unavailable. Choose below.');
     }
     if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
       setListening(false);
       return setNote('Open this page using HTTPS or localhost to enable your microphone.');
     }
-    if (!english && call?.lang !== 'en') {
+    if (mode === 'browser') {
       setNote('Preparing microphone… Allow access if prompted.');
       stopMic.current = listenForChoice(locale, respondToSpeech, () => setNote('Listening now. Say yes, no, or STOP.'));
       return;
@@ -113,7 +123,10 @@ export function VoiceCall({ id, offer, send }: {
       setNote('Preparing microphone… Allow access if prompted.');
       const offline = await import('@/lib/offline-commands');
       if (turn !== playback.current) return;
-      stopMic.current = offline.listen(() => setNote('Listening now. Say yes or no.'), respondToSpeech);
+      stopMic.current = offline.listen(() => {
+        setLevel(0);
+        setNote('Listening now. Say yes, no or STOP.');
+      }, respondToSpeech, setLevel);
     } catch { respondToSpeech('unavailable'); }
   }
 
@@ -136,8 +149,9 @@ export function VoiceCall({ id, offer, send }: {
     }
   }
 
-  function finish(text?: string) {
+  function finish(text?: string, message = '') {
     silence();
+    setNote(message);
     setPhase('done');
     if (text) send(text);
   }
@@ -160,15 +174,21 @@ export function VoiceCall({ id, offer, send }: {
           weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Kolkata',
         })} · IST</p>
         <div className="mt-2 flex flex-wrap justify-center gap-2">
-          <button onClick={() => listen()} aria-pressed={listening} className="inline-flex items-center gap-1 rounded-full bg-teal-300 px-4 py-2 font-bold text-teal-950">
+          <button onClick={() => listen(call.lang === 'en' ? 'offline' : 'browser')} aria-pressed={listening} className="inline-flex items-center gap-1 rounded-full bg-teal-300 px-4 py-2 font-bold text-teal-950">
             <Mic size={15}/>{listening ? 'Cancel mic' : { en: 'Speak', hi: 'बोलें', ta: 'பேசவும்' }[call.lang]}
           </button>
           <button onClick={() => finish(evening)} className="rounded-full border px-3 py-2">{{ en: 'Yes', hi: 'हाँ', ta: 'ஆம்' }[call.lang]}</button>
           <button onClick={() => finish()} className="rounded-full border px-3 py-2">{{ en: 'No', hi: 'नहीं', ta: 'இல்லை' }[call.lang]}</button>
         </div>
-        {call.lang !== 'en' && <button className="mt-2 underline" onClick={() => listen(true)}>Speak English offline</button>}
+        {listening && level !== null && (
+          <div role="meter" aria-label="Microphone level" aria-valuenow={level} className="mx-auto mt-2 h-2 w-48 overflow-hidden rounded bg-teal-800">
+            <div className="h-full bg-teal-200 transition-all" style={{ width: level + '%' }} />
+          </div>
+        )}
+        {call.lang !== 'en' && !listening && <button className="mt-2 underline" onClick={() => listen('offline')}>Speak English offline</button>}
         {note && <p role="status" className="mt-2 text-sm font-semibold text-amber-200">{note}</p>}
-        <p className="mt-2 text-xs text-teal-100">{call.lang === 'en' ? 'English speech stays on this device.' : 'Your browser may use online recognition for Hindi or Tamil.'} Say only yes, no or STOP.</p>
+        {offerBrowser && <button className="mt-2 underline" onClick={() => listen('browser')}>Try browser recognition (may send audio online)</button>}
+        <p className="mt-2 text-xs text-teal-100">{call.lang === 'en' ? 'Speak uses offline English by default.' : 'Your browser may use online recognition for Hindi or Tamil.'} Say only yes, no or STOP.</p>
         <div className="mt-2 flex flex-wrap justify-center gap-2">
           {options.slice(0,3).map((slot,i) => <button key={slot} onClick={() => finish(call.date + ' ' + slot)}
             className="rounded-lg bg-white px-3 py-2 font-semibold text-teal-950">{i+1} · {slot}</button>)}
