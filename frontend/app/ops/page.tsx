@@ -11,7 +11,7 @@ import { api } from '@/lib/api';
 import type { Metrics } from '@/lib/types';
 import { OUTCOME_LABELS, REASON_LABELS } from '@/lib/utils';
 
-const LANG_LABELS: Record<string, string> = { en: 'English', hi: 'Hindi', hinglish: 'Hinglish', ta: 'Tamil', tanglish: 'Tanglish' };
+const LANG_LABELS: Record<string, string> = { en: 'English', hi: 'Hindi', hinglish: 'Hinglish', ta: 'Tamil', tanglish: 'Tanglish', unknown: 'Not yet detected' };
 
 export default function DashboardPage() {
   const reviewer = useContext(ReviewerContext);

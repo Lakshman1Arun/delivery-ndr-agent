@@ -30,22 +30,26 @@ const HINGLISH_MARKERS = [
 // High-signal romanised-Tamil words that frequently appear in customer replies
 // (Tanglish / Tamil written in Roman script). Distinct from Hinglish markers.
 const TANGLISH_MARKERS = [
-  'naalai', 'naal', 'kaalai', 'maalai', 'madhiyam', 'iravu', 'rathri',
-  'varu', 'varuvom', 'varuva', 'varugirom',
-  'anuppu', 'anuppom', 'anuppunga', 'anuppuvom',
-  'sari', 'sariya', 'sariyen',
-  'enna', 'eppadi', 'enge', 'eppozhudu', 'yaaru',
-  'nalla', 'kettathu', 'venum', 'vendam',
-  'theriyum', 'theriyala', 'theriyudhu',
+  'naalai', 'naalaiku', 'innaiku', 'naalanniku', 'marunaal', 'naal', 'indru',
+  'kaalai', 'kaalaila', 'maalai', 'maalaila', 'madhiyam', 'madhiyanam', 'saayangalam', 'iravu', 'rathri',
+  'varu', 'varuvom', 'varuva', 'varugirom', 'varunga', 'vaanga', 'varuven',
+  'anuppu', 'anuppom', 'anuppunga', 'anuppuvom', 'kondu',
+  'sari', 'sariya', 'sariyen', 'saringa',
+  'enna', 'eppadi', 'enge', 'eppozhudu', 'eppo', 'yaaru',
+  'nalla', 'kettathu', 'venum', 'venuma', 'vendam', 'venda',
+  'theriyum', 'theriyala', 'theriyudhu', 'puriyala', 'puriyudhu',
   'sollu', 'sollunga', 'solluren',
   'paaru', 'paathu', 'paathinga',
-  'pannu', 'pannunga', 'pannuvom',
-  'kudukunga', 'kollunga', 'kettikonga',
-  'mudi', 'mudiyudhu', 'mudiya',
-  'unmaiya', 'pesinga', 'pesuvom',
-  'idhu', 'athu', 'inge', 'ange',
-  'unga', 'en', 'naan', 'nee', 'ninga',
-  'oru', 'rendu', 'moonu', 'naalu',
+  'pannu', 'pannunga', 'pannuvom', 'pannuren', 'panren', 'pannalam', 'panlam', 'pannala', 'podala',
+  'maathu', 'maathunga', 'vera', 'pudhu', 'puthu',
+  'kudunga', 'kodunga', 'kudukunga', 'kollunga', 'kettikonga', 'eduthukonga',
+  'mudi', 'mudiyudhu', 'mudiya', 'mudiyadhu', 'mudiyaadhu',
+  'unmaiya', 'pesinga', 'pesuvom', 'niruthunga', 'podhum',
+  'idhu', 'athu', 'inge', 'ange', 'pakkathula', 'veetla', 'veettu', 'veedu', 'mugavari',
+  'unga', 'en', 'naan', 'nee', 'ninga', 'neenga',
+  'oru', 'rendu', 'moonu', 'naalu', 'illa', 'illai', 'illaye', 'aama', 'aamam', 'ama',
+  'thiruppi', 'thirumba', 'marubadiyum', 'nandri', 'mannikavum', 'mannikkavum',
+  'tanglish', 'tamil',
 ];
 
 // Common English words in delivery replies; if present the message is genuinely
@@ -93,11 +97,16 @@ export function detectLanguage(text: string, fallback: Language | null = null): 
 
   if (/\b(?:ghar ka|ke paas|galat hai|naya address)\b/i.test(text)) return 'hinglish';
   if (/^(?:sorry,? )?(?:it is )?\d{6}[.! ]*$/i.test(text.trim())) return fallback;
-  const markers = words.filter((w) => HINGLISH_MARKERS.includes(w)).length;
-  if (markers >= 2) return 'hinglish';
-  if (markers === 1 && words.length <= 6) return 'hinglish';
-
+  const hmarkers = words.filter((w) => HINGLISH_MARKERS.includes(w)).length;
   const tmarkers = words.filter((w) => TANGLISH_MARKERS.includes(w)).length;
+
+  // Prefer whichever Romanised language has stronger signal; break ties toward Tanglish
+  // when Tanglish markers exist (since words like "main" can appear in addresses).
+  if (tmarkers > 0 && tmarkers >= hmarkers) {
+    if (tmarkers >= 2 || words.length <= 6) return 'tanglish';
+  }
+  if (hmarkers >= 2) return 'hinglish';
+  if (hmarkers === 1 && words.length <= 6) return 'hinglish';
   if (tmarkers >= 2) return 'tanglish';
   if (tmarkers === 1 && words.length <= 6) return 'tanglish';
   if (words.some((w) => ENGLISH_MARKERS.includes(w))) return 'en';

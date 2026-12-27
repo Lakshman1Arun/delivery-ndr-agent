@@ -12,9 +12,9 @@ const STOP_PATTERNS = [
   /^\s*stop\s*[.!]?\s*$/i,
   /^\s*unsubscribe\s*[.!]?\s*$/i,
   /\b(opt[- ]?out|do not message|don'?t message|stop messaging)\b/i,
-  /\b(matlab mat|message mat karo|mat bhejo|message band karo|bhejna band karo|bhejna mat)\b/i,
+  /\b(matlab mat|message mat karo|mat bhejo|message band karo|bhejna band karo|bhejna mat|niruthunga|message anuppadheenga)\b/i,
   /(बंद करो|संदेश बंद)/,
-  /(நிறுத்து(ங்கள்)?|பார்த்துக் கொள்ளுங்கள்)/,
+  /(நிறுத்து(ங்கள்)?|பார்த்துக் கொள்ளுங்கள்|மெசேஜ் அனுப்பாதீங்க)/,
 ];
 
 // Deliberately mild but wide enough to catch the sample conversations.

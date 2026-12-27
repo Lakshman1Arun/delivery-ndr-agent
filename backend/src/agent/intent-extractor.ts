@@ -29,15 +29,15 @@ const CONFIRM_STRONG = new Set([
   'right', 'haan', 'han', 'sahi', 'thik', 'theek', 'bilkul', 'done',
   'हाँ', 'हां', 'ठीक', 'सही',
   'बिल्कुल',
-  'ஆம்', 'ஆமாம்', 'சரி', 'சரியான',
+  'ஆம்', 'ஆமாம்', 'ஆமாங்க', 'சரி', 'சரிங்க', 'சரியான', 'ஓகே',
   'ஒப்புக்கிறேன்',
-  'aama', 'aamam', 'sari', 'sariya', 'sariyen',
+  'aama', 'aamam', 'ama', 'aam', 'sari', 'sariya', 'sariyen', 'saringa',
 ]);
 const CONFIRM_FILLERS = new Set([
   'ji', 'please', 'plz', 'bhaiya', 'bhai', 'hai', 'he', 'kar', 'karo', 'do', 'dena', 'hai',
   'जी', 'करो', 'दो', 'कीजिए', 'है', 'हैं', 'हूँ', 'करूँ', 'करूँगा', 'हो', 'गया',
   'ப்ளீஸ்', 'ஆமா', 'பண்ணுங்க', 'செய்யுங்கள்',
-  'unga', 'enna', 'solla',
+  'unga', 'enna', 'solla', 'pannunga', 'panlam', 'pannalam', 'anuppunga',
 ]);
 export function isConfirmation(text: string): boolean {
   const tokens = text
@@ -52,31 +52,31 @@ export function isConfirmation(text: string): boolean {
 }
 
 const DENY_ORDER_RE =
-  /(never ordered|did ?n[o']t order|didn'?t order|didn'?t know about (?:any|this) order|not my order|someone else (?:must have )?ordered|wrong order|fraud)|((?:i|main|mujhe|mera).{0,30}(?:order|order kiya|आर्डर).{0,20}(?:nahi|nahin|नहीं|नही|इल्लाई|இllä|இllib|துரத்து|திருத்து))|(?:मैं.{0,30}(?:आर्डर|ऑर्डर).{0,20}नहीं|नहीं किया)|(?:நான்.{0,40}(?:ஆர்டர்|ஆர்டர் செய்ய)|ஆர்டர்.{0,15}இllib|திருத்து|naan.{0,30}order.{0,20}(?:venda|vendam|illa))/i;
+  /(never ordered|did ?n[o']t order|didn'?t order|didn'?t know about (?:any|this) order|not my order|someone else (?:must have )?ordered|wrong order|fraud)|((?:i|main|mujhe|mera).{0,30}(?:order|order kiya|आर्डर).{0,20}(?:nahi|nahin|नहीं|नही))|(?:मैं.{0,30}(?:आर्डर|ऑर्डर).{0,20}नहीं|नहीं किया)|(?:நான்.{0,40}(?:ஆர்டர்|ஆர்டர் செய்ய|ஆர்டர் பண்ணல|ஆர்டர் போடல)|(?:இது )?என் ஆர்டர் இல்ல|ஆர்டர்.{0,15}இல்ல|(?:naan|idhu).{0,30}order.{0,20}(?:venda|vendam|illa|illai|pannala|podala))/i;
 
 // Match short choices from the clarification prompt, without treating
 // questions about return status or policy as instructions to cancel.
 const RETURN_REQUEST = /^(?:please\s+)?(?:return(?:\s+(?:(?:the|my|this)\s+)?(?:order|parcel|package|shipment))?|(?:order|parcel|package|shipment)\s+return(?:\s+(?:karo|karna|karoge?|karoga|kar\s+do|pannunga))?|wapas|वापस)(?:\s+please)?[.!?\s]*$/i;
-const ADDRESS_REQUEST = /^(?:please\s+)?(?:(?:update|change)\s+(?:(?:my|the)\s+)?address|(?:(?:my|the)\s+)?address\s+(?:updated?|changed?|wrong|galat))(?:\s+please)?[.!?\s]*$/i;
+const ADDRESS_REQUEST = /^(?:please\s+)?(?:(?:update|change|maathu|maathunga)\s+(?:(?:my|the)\s+)?(?:address|mugavari)|(?:(?:my|the)\s+)?(?:address|mugavari)\s+(?:updated?|changed?|wrong|galat|maathu|maathunga))(?:\s+please)?[.!?\s]*$/i;
 const AMBIGUOUS_SEND = /\bth?iru(?:mb|pp)a\s+anu?p+u(?:nga)?\b/i;
 
 const REFUSE_RE =
-  /(do not want|don'?t want|don'?t need|refuse|reject|return it|send it back|cancel(?: it| the order| this)?|take it back|nahi chahiye|nahin chahiye|nahi lena|wapas|वापस ले जाइए|वापस कर दीजिए|अब नहीं चाहिए|नहीं चाहिए|vedeam|திருப்பி அனுப்பு|ரத்து பண்ணு|ரத்து செய்|vendam|venda)/i;
+  /(do not want|don'?t want|don'?t need|refuse|reject|return it|send it back|cancel(?: it| the order| this)?|take it back|nahi chahiye|nahin chahiye|nahi lena|wapas|वापस ले जाइए|वापस कर दीजिए|अब नहीं चाहिए|नहीं चाहिए|திருப்பி அனுப்பு(?:ங்கள்)?|ரத்து பண்ணு(?:ங்க)?|ரத்து செய்(?:யுங்கள்)?|வேண்டாம்|வேணாம்|vendam|venda|cancel pannu(?:nga)?|return pannu(?:nga)?|thirumba eduthukonga)/i;
 
 const PREPAID_RE =
-  /(pay (?:it )?online|online pay|online payment|pay(?:ment)? link|upi|gpay|phonepe|paytm|prepaid|net banking|card payment|pay kar|payment kar|pay karta|भुगतान|ऑनलाइन (?:भुगतान|पेमेंट)|पे (?:कर|करूँगा|कर दूँगा|कर देंगे)|ऑनलाइन भेज|aaonline भेज|ஆன்லைனில்|பேமெண்ட்|யுபிஐ|online pannu|pay pannu|payment pannu|online pay)/i;
+  /(pay (?:it )?online|online pay|online payment|pay(?:ment)? link|upi|gpay|phonepe|paytm|prepaid|net banking|card payment|pay kar|payment kar|pay karta|भुगतान|ऑनलाइन (?:भुगतान|पेमेंट)|पे (?:कर|करूँगा|कर दूँगा|कर देंगे)|ऑनलाइन भेज|aaonline भेज|ஆன்லைனில்|ஆன்லைன்ல|பேமெண்ட்|யுபிஐ|பணம் கட்டு|லிங்க் அனுப்பு|online[- ]?la pay|gpay pannu|upi pannu|pay pannu|payment pannu|link anuppu|online pay)/i;
 
 const RESCHEDULE_RE =
-  /(try again|redeliver|re-?deliver|reschedule|deliver (?:again|tomorrow|today|later)|come again|bhej do|bhej dena|bhejo|aa jao|aana|aao|dobara|फिर से|दोबारा|आ जाइए|भेज दीजिए|भेज दो|மீண்டும்|வாருங்கள்|அனுப்புங்கள்|muraiya|varu|varuvom|anuppu|anuppom)/i;
+  /(try again|redeliver|re-?deliver|reschedule|deliver (?:again|tomorrow|today|later)|come again|bhej do|bhej dena|bhejo|aa jao|aana|aao|dobara|फिर से|दोबारा|आ जाइए|भेज दीजिए|भेज दो|மீண்டும்|வாருங்கள்|வாங்க|அனுப்புங்கள்|அனுப்புங்க|கொண்டு வாங்க|மறுபடியும்|muraiya|varu|varuvom|varunga|vaanga|anuppu|anuppom|anuppunga|kondu vaanga|kudunga|kodunga|marubadiyum)/i;
 
 const OFF_TOPIC_HINTS =
   /(cricket|match|weather|movie|stock|election|joke|recipe|score|recommend|suggest|which phone|good phone|best phone|accha phone|acha phone|achha phone|phone batao|phone suggest|बारिश|मौसम|मैच|கிரிக்கெட்|மெட்ச்|மேட்ச்|வானிலை|vaanilai)/i;
 
 // Identify which part of the proposal the customer wants to replace.
 export function bookingEdit(text: string): 'date' | 'slot' | 'both' | null {
-  if (!/\b(?:change|edit|switch|move|different|another|instead|replace|update|revise|badal|badlo)\b|बदल|மாற்ற/i.test(text)) return null;
-  const date = /\b(?:day|date|din|tareekh|tarikh)\b|दिन|तारीख|தேதி|நாள்/i.test(text);
-  const slot = /\b(?:time|slot|timing|samay)\b|समय|स्लॉट|நேரம்/i.test(text);
+  if (!/\b(?:change|edit|switch|move|different|another|instead|replace|update|revise|badal|badlo|maathu|maathunga|vera)\b|बदल|மாற்ற|மாத்து|வேற/i.test(text)) return null;
+  const date = /\b(?:day|date|din|tareekh|tarikh|naal|thethi)\b|दिन|तारीख|தேதி|நாள்/i.test(text);
+  const slot = /\b(?:time|slot|timing|samay|neram)\b|समय|स्लॉट|நேரம்/i.test(text);
   if (date && slot) return 'both';
   return date ? 'date' : slot ? 'slot' : null;
 }
@@ -177,13 +177,13 @@ export class IntentExtractor {
     // Off-topic questions often contain day words ("Aaj match kaun jeeta?"):
     // a bare date with no slot and no delivery verb is NOT a reschedule.
     const DELIVERY_VERB =
-      /(deliver|send|come|try|bhej|aana|aao|jao|drop|आइए|भेज|मिल|வாருங்கள்|அனுப்பு|anuppu|varu|pesi)/i;
+      /(deliver|send|come|try|bhej|aana|aao|jao|drop|आइए|भेज|मिल|வாருங்கள்|வாங்க|அனுப்பு|கொடுங்க|கொண்டு|anuppu|varu|vaanga|kudunga|kodunga|kondu|pesi)/i;
     if (OFF_TOPIC_HINTS.test(text) && !addressLike && !DELIVERY_VERB.test(text)) {
       return base('OFF_TOPIC', lang, 0.8);
     }
     if (dateInfo.invalidDateReason || dateInfo.dayOffset !== undefined || dateInfo.date) {
       if (opts.collectingDate || dateInfo.dayOffset !== undefined || dateInfo.date || slot || DELIVERY_VERB.test(text) ||
-          /^(today|tomorrow|day after tomorrow|kal|naalai|aaj|आज|कल|நாளை|இன்று)[.! ]*$/i.test(text.trim())) {
+          /^(today|tomorrow|day after tomorrow|kal|naalai|naalaiku|innaiku|naalanniku|aaj|आज|कल|நாளைக்கு|நாளை|இன்றைக்கு|இன்று)[.! ]*$/i.test(text.trim())) {
         return withEntities('RESCHEDULE_DELIVERY', lang, {}, dateInfo, slot);
       }
     } else if (slot) {

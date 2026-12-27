@@ -231,7 +231,11 @@ export class OpsController {
         WHERE TRUE
           ${status ? Prisma.sql`AND status = ${status}` : Prisma.empty}
           ${reason ? Prisma.sql`AND "ndrReason" = ${reason}` : Prisma.empty}
-          ${language ? Prisma.sql`AND language = ${language}` : Prisma.empty}
+          ${language === 'unknown'
+            ? Prisma.sql`AND language IS NULL`
+            : language
+              ? Prisma.sql`AND language = ${language}`
+              : Prisma.empty}
       `);
       where.id = { in: matches.map(row => row.shipmentId) };
     }

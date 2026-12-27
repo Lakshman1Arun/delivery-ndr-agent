@@ -63,9 +63,9 @@ export interface ParsedSlot {
 
 // ---- day words (lowercased, script-aware) ----
 const DAY_WORDS: { re: RegExp; offset: number }[] = [
-  { re: /\b(day after tomorrow)\b|\bparso\b|\bparson\b|\bparsu\b|परसो|परसू|மறுநாள்|அடுத்த நாள்|நாளை\s*மறுநாள்/i, offset: 2 },
-  { re: /\btomorrow\b|\bkal\b|naalai|कल|நாளை/i, offset: 1 },
-  { re: /\btoday\b|\btonight\b|\baaj\b|आज|இன்று|இன்றைக்கு/i, offset: 0 },
+  { re: /\b(day after tomorrow)\b|\bparso\b|\bparson\b|\bparsu\b|\bnaalanniku\b|\bmarunaal\b|\badutha naal\b|परसो|परसू|மறுநாள்|அடுத்த நாள்|நாளை\s*மறுநாள்|நாளன்னைக்கு/i, offset: 2 },
+  { re: /\btomorrow\b|\bkal\b|\bnaalaiku\b|\bnaalai\b|कल|நாளைக்கு|நாளை/i, offset: 1 },
+  { re: /\btoday\b|\btonight\b|\baaj\b|\binnaiku\b|\bindru\b|आज|இன்றைக்கு|இன்று/i, offset: 0 },
 ];
 
 const WEEKDAYS: { names: RegExp; iso: number }[] = [
@@ -80,14 +80,14 @@ const WEEKDAYS: { names: RegExp; iso: number }[] = [
 
 // ---- slot words ----
 const SLOT_WORDS: { re: RegExp; slot: TimeSlot }[] = [
-  { re: /\bmorning\b|\bsubah\b|kaalai|सुबह|காலை/i, slot: 'morning' },
-  { re: /\bafternoon\b|\bnoon\b|\bdopahar\b|\bdaftar\b|madhiyam|दोपहर|மத்தியானம்|மதியம்|மத்தியானம்|பிற்பகல்/i, slot: 'afternoon' },
-  { re: /\bevening\b|\bshaam\b|\bsham\b|maalai|saayangaalam|शाम|மாலை/i, slot: 'evening' },
-  { re: /\bnight\b|\braat\b|\braat\b|iravu|rathri|रात|இரவு/i, slot: 'evening' }, // night deliveries are evening slot
+  { re: /\bmorning\b|\bsubah\b|\bkaalaila\b|\bkaalai\b|सुबह|காலைல|காலையில்|காலை/i, slot: 'morning' },
+  { re: /\bafternoon\b|\bnoon\b|\bdopahar\b|\bdaftar\b|\bmadhiyanam\b|\bmadhiyam\b|दोपहर|மதியானம்|மத்தியானம்|மதியம்|பிற்பகல்/i, slot: 'afternoon' },
+  { re: /\bevening\b|\bshaam\b|\bsham\b|\bmaalaila\b|\bmaalai\b|\bsaayangalam\b|शाम|மாலைல|மாலையில்|மாலை|சாயங்காலம்/i, slot: 'evening' },
+  { re: /\bnight\b|\braat\b|\biravu\b|\brathri\b|रात|இரவு/i, slot: 'evening' }, // night deliveries are evening slot
 ];
 
-// explicit clock times: "6 baje", "after 6", "6pm", "at 5"
-const TIME_RE = /\b(?:after\s*)?(\d{1,2})(?!\d)(?::(\d{2}))?\s*(am|pm)?\s*(baje|bje|ke baad|o'?clock)?/i;
+// explicit clock times: "6 baje", "6 manikku", "after 6", "6pm", "at 5"
+const TIME_RE = /\b(?:after\s*)?(\d{1,2})(?!\d)(?::(\d{2}))?\s*(am|pm)?\s*(baje|bje|ke baad|manikku|mani|o'?clock|மணிக்கு|மணி)?/i;
 
 export function parseTimeSlot(text: string): TimeSlot | undefined {
   text = normalizeTypos(text);

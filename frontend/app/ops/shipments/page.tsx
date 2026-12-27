@@ -114,9 +114,9 @@ export default function ShipmentsPage() {
           }}
         >
           <option value="">All languages</option>
-          {['en', 'hi', 'hinglish', 'ta'].map((l) => (
+          {['en', 'hi', 'hinglish', 'ta', 'tanglish', 'unknown'].map((l) => (
             <option key={l} value={l}>
-              {l}
+              {l === 'unknown' ? 'unknown (not yet detected)' : l}
             </option>
           ))}
         </Select>
