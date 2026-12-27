@@ -65,24 +65,29 @@ export class OpsController {
   /** Offer a fresh case from the active courier account, even after a key rotation. */
   @Get('open-case')
   async openCase() {
-    const page = await this.tms.listNdr({ status: 'open', perPage: 50 });
-    const candidates = page.data.map(event => event.awb);
-    const used = await this.prisma.shipment.findMany({
-      where: {
-        awb: { in: candidates },
-        OR: [
-          { optedOut: true }, { tmsStatus: { not: 'NDR' } }, { operations: { some: {} } },
-          { conversations: { some: { OR: [
-            { status: { not: 'AWAITING_CUSTOMER' } }, { messages: { some: { role: 'CUSTOMER' } } },
-          ] } } },
-        ],
-      },
-      select: { awb: true },
-    });
-    const excluded = new Set(used.map(row => row.awb));
-    const awb = candidates.find(value => value && !excluded.has(value));
-    if (!awb) throw new NotFoundException('No untouched case on the first page of the active feed.');
-    return { awb };
+    let pages = 0;
+    for await (const page of this.tms.ndrPages({ status: 'open', perPage: 50 })) {
+      const candidates = page.data.map(event => event.awb).filter(Boolean);
+      if (candidates.length > 0) {
+        const used = await this.prisma.shipment.findMany({
+          where: {
+            awb: { in: candidates },
+            OR: [
+              { optedOut: true }, { tmsStatus: { not: 'NDR' } }, { operations: { some: {} } },
+              { conversations: { some: { OR: [
+                { status: { not: 'AWAITING_CUSTOMER' } }, { messages: { some: { role: 'CUSTOMER' } } },
+              ] } } },
+            ],
+          },
+          select: { awb: true },
+        });
+        const excluded = new Set(used.map(row => row.awb));
+        const awb = candidates.find(value => !excluded.has(value));
+        if (awb) return { awb };
+      }
+      if (++pages >= 5) break;
+    }
+    throw new NotFoundException('No untouched case found on the first 5 pages of the active feed.');
   }
 
   @Reviewer('shipment')
