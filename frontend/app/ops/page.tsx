@@ -7,7 +7,7 @@ import { AlertTriangle, Clock, Flame, PackageCheck, Percent, Users } from 'lucid
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Card, CardHeader, Spinner, Stat } from '@/components/ui';
 import { RecoveryDesk } from '@/components/desk';
-import { api } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
 import type { Metrics } from '@/lib/types';
 import { OUTCOME_LABELS, REASON_LABELS } from '@/lib/utils';
 
@@ -19,21 +19,37 @@ export default function DashboardPage() {
   const [opening, setOpening] = useState(false);
   const [caseError, setCaseError] = useState('');
 
-  async function openCase() {
+  async function openCase(createTest: boolean) {
     if (opening) return;
     setOpening(true);
     setCaseError('');
+    let step = createTest ? 'create a test shipment' : 'find an untouched shipment';
+    let selected = false;
     try {
-      if (reviewer) {
+      if (createTest) {
         const { awb } = await api.reviewerCase();
         router.push('/ops/shipments/' + encodeURIComponent(awb));
         return;
       }
       const { awb } = await api.openCase();
+      selected = true;
+      step = 'start the customer chat';
       const chat = await api.startChat(awb);
       router.push('/chat/' + chat.conversationId);
-    } catch {
-      setCaseError(reviewer ? 'Could not create a test shipment. Wait 20 seconds and try again.' : 'Could not open a fresh case. Check the courier connection or sync NDRs and choose a shipment.');
+    } catch (error) {
+      const status = error instanceof ApiError ? error.status : undefined;
+      if (status === 404 && !createTest) {
+        setCaseError(selected
+          ? 'The selected shipment is no longer open in the active sandbox. Retry or choose Create test shipment.'
+          : 'No untouched shipment was found in the courier pages checked. Choose Create test shipment for a new AWB.');
+      } else if (status === 403) {
+        setCaseError('Your key cannot open this case. Use Create test shipment.');
+      } else if (status === 429 || (createTest && status === 503)) {
+        setCaseError('The sandbox is busy or unavailable. Wait 20 seconds before trying again.');
+      } else {
+        const reason = status ? 'HTTP ' + status : 'connection interrupted';
+        setCaseError(`Could not ${step} (${reason}). Retry after the API wakes or check the courier connection.`);
+      }
     } finally {
       setOpening(false);
     }
@@ -86,10 +102,16 @@ export default function DashboardPage() {
           <h1 className="text-xl font-bold text-slate-900">NDR rescue dashboard</h1>
           <p className="text-sm text-slate-500">{reviewer ? 'Browse existing cases in read-only mode. Create a test shipment to chat, take over and write to the courier sandbox.' : 'Open a priority case to see the next step. Metrics refresh automatically.'}</p>
         </div>
-        <button type="button" disabled={opening} onClick={openCase}
+        <button type="button" disabled={opening} onClick={() => openCase(reviewer)}
           className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-60">
           {opening ? 'Checking courier…' : reviewer ? 'Create test shipment' : 'Open a fresh customer chat'}
         </button>
+        {!reviewer && (
+          <button type="button" disabled={opening} onClick={() => openCase(true)}
+            className="rounded-lg border border-brand-600 bg-white px-4 py-2 text-sm font-semibold text-brand-700 disabled:opacity-60">
+            Create test shipment
+          </button>
+        )}
         {(m.failedOps > 0 || m.handoffs > 0) && (
           <div className="flex items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
             <AlertTriangle size={14} />

@@ -2,10 +2,16 @@ import type { BrandDto, ConversationDto, Metrics, ShipmentDetail, ShipmentRow } 
 
 /** Thin API client - all calls go through the Next.js /api proxy. */
 
+export class ApiError extends Error {
+  constructor(readonly status: number, detail: string) {
+    super(`${status}: ${detail}`);
+  }
+}
+
 async function json<T>(res: Response): Promise<T> {
   if (!res.ok) {
     const body = await res.text().catch(() => '');
-    throw new Error(`${res.status}: ${body.slice(0, 200)}`);
+    throw new ApiError(res.status, body.slice(0, 200));
   }
   return res.json() as Promise<T>;
 }
