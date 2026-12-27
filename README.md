@@ -7,7 +7,8 @@ When a cash-on-delivery attempt fails, the desk has 30 minutes to contact the cu
 ## Reviewer access and test logins
 
 - [Live demo](https://delivery-ndr-agent-zeta.vercel.app/demo) opens without signing in. Choose a language, confirm the slot, check the lost receipt, repeat confirmation and check final delivery. The example uses fictional browser data.
-- [Operations](https://delivery-ndr-agent-zeta.vercel.app/ops) accepts a single operator key. Request it through the private submission channel. There is no username field. The key grants write access to the sandbox. For local review, run the setup below and use the generated OPS_API_KEY in your local .env.
+- [Reviewer console](https://delivery-ndr-agent-zeta.vercel.app/review) opens directly or via **Continue as Reviewer** on [Operations](https://delivery-ndr-agent-zeta.vercel.app/ops). No key required. Try **Take over**, send a reply, release to AI and select **Run replay**. The browser simulates courier actions with fictional shipments. Refresh or reset to clear changes.
+- Live Operations requires a private operator key and allows writes. To test it locally, use the generated OPS_API_KEY in your local .env. Keep this key out of the submission.
 - Customer access uses a private 24-hour link. In Operations, open Shipments, choose a customer case and select **Copy 24-hour chat link**.
 - [Grading API](https://dellivery-ndr-api-flbk.onrender.com/api/health) uses the origin `https://dellivery-ndr-api-flbk.onrender.com`. Submit the sandbox tenant key in the start request as documented below. Free hosting can take about a minute to wake.
 

@@ -21,14 +21,20 @@ export default function OpsLayout({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener('ops-unauthorized', expire);
   }, []);
 
+  const reviewer = (
+    <Link href="/review" className="rounded-lg bg-brand-600 px-4 py-3 text-center font-semibold text-white hover:bg-brand-700">
+      Continue as Reviewer
+    </Link>
+  );
+
   if (process.env.NEXT_PUBLIC_DEMO_ONLY === 'true') {
-    return <main className="p-8">The live console needs an API connection. <Link className="underline" href="/demo">Try the demo</Link></main>;
+    return <main className="grid max-w-sm gap-4 p-8">{reviewer}The live console needs an API connection. <Link className="underline" href="/demo">Try the demo</Link></main>;
   }
 
   if (!authenticated) {
     return (
       <main className="grid min-h-screen place-items-center bg-slate-50">
-        <form className="grid gap-4 rounded-xl border bg-white p-8" onSubmit={async event => {
+        <form className="mx-4 grid max-w-sm gap-4 rounded-xl border bg-white p-7" onSubmit={async event => {
           event.preventDefault();
           const key = new FormData(event.currentTarget).get('key');
           sessionStorage.setItem('opsKey', String(key).trim());
@@ -42,9 +48,12 @@ export default function OpsLayout({ children }: { children: React.ReactNode }) {
           }
         }}>
           <h1 className="text-xl font-bold">Operations sign-in</h1>
-          <input type="password" name="key" aria-label="Operator key" placeholder="Operator key" required className="rounded border p-3" />
+          <p className="text-sm text-slate-600">Explore sample shipments, take over a chat and replay a booking. No key required.</p>
+          {reviewer}
+          <label htmlFor="operator-key" className="border-t pt-4 text-sm font-semibold">Live operator access</label>
+          <input id="operator-key" type="password" name="key" aria-label="Operator key" placeholder="Operator key" required className="rounded border p-3" />
           {error && <p role="alert">{error}</p>}
-          <button className="rounded bg-brand-600 p-3 text-white">Sign in</button>
+          <button className="rounded border p-3 font-semibold">Sign in</button>
         </form>
       </main>
     );
