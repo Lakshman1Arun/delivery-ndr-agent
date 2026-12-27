@@ -82,7 +82,7 @@ const WEEKDAYS: { names: RegExp; iso: number }[] = [
 const SLOT_WORDS: { re: RegExp; slot: TimeSlot }[] = [
   { re: /\bmorning\b|\bsubah\b|kaalai|सुबह|காலை/i, slot: 'morning' },
   { re: /\bafternoon\b|\bnoon\b|\bdopahar\b|\bdaftar\b|madhiyam|दोपहर|மத்தியானம்|மதியம்|மத்தியானம்|பிற்பகல்/i, slot: 'afternoon' },
-  { re: /\bevening\b|\bshaam\b|\bsham\b|maalai|शाम|மாலை/i, slot: 'evening' },
+  { re: /\bevening\b|\bshaam\b|\bsham\b|maalai|saayangaalam|शाम|மாலை/i, slot: 'evening' },
   { re: /\bnight\b|\braat\b|\braat\b|iravu|rathri|रात|இரவு/i, slot: 'evening' }, // night deliveries are evening slot
 ];
 

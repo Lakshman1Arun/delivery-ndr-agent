@@ -3,7 +3,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { OperationLedgerService } from '../tms/operation-ledger.service';
 import { TmsClientService } from '../tms/tms-client.service';
 import { TimelineService, TimelineTypes } from '../timeline/timeline.service';
-import { bookingEdit, IntentExtractor } from './intent-extractor';
+import { bookingEdit, isConfirmation, IntentExtractor } from './intent-extractor';
 import { LlmService } from './llm/llm.service';
 import {
   PendingAction,
@@ -256,7 +256,19 @@ export class AgentOrchestrator {
       }
       if (['ABUSIVE', 'CLOSED', 'REFUSED'].includes(conv.status)) return [];
       if (['RESOLVED', 'RTO_CONFIRMED'].includes(conv.status)) {
-        // Late reply after resolution: acknowledge politely once, no new writes.
+        // A correction by Ops can supersede the original conversation outcome.
+        if (conv.status === 'RESOLVED' && shipment.tmsStatus === 'REATTEMPT_SCHEDULED' && isConfirmation(text)) {
+          const booking = await this.prisma.operation.findFirst({
+            where: { shipmentId: shipment.id, type: 'SCHEDULE_REATTEMPT', status: 'COMPLETED' },
+            orderBy: { createdAt: 'desc' }, select: { payload: true },
+          });
+          const saved = booking?.payload as { date?: string; slot?: string } | undefined;
+          if (saved?.date && saved.slot && ['morning', 'afternoon', 'evening'].includes(saved.slot)) {
+            return [await this.sendAgentMessage(conv, shipment, render('ALREADY_BOOKED', conv.language, {
+              dateHuman: formatDateHuman(saved.date), slot: saved.slot,
+            }), 'ALREADY_BOOKED')];
+          }
+        }
         const reply = await this.sendAgentMessage(
           conv,
           shipment,

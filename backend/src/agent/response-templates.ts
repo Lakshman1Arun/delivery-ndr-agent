@@ -58,6 +58,7 @@ export type TemplateId =
   | 'SUMMARY_ADDRESS'
   | 'SUMMARY_RTO'
   | 'SUMMARY_PREPAID'
+  | 'ALREADY_BOOKED'
   | 'CONFIRMED_REATTEMPT'
   | 'CONFIRMED_ADDRESS'
   | 'CONFIRMED_PREPAID'
@@ -184,6 +185,13 @@ const t: Record<TemplateId, Record<Language, Builder>> = {
     tanglish: (p) => `Aam, panathirkku pathilaaga online-il seluthaalam. Payment linkai anuppaalaa - sollunga?`,
   },
   // --------------------------------------------------------------- CONFIRMED
+  ALREADY_BOOKED: {
+    en: p => `Already booked for ${p.dateHuman}, ${slotLabel.en[p.slot!]}. No changes made.`,
+    hi: p => `${p.dateHuman} को ${slotLabel.hi[p.slot!]} की डिलीवरी पहले से तय है। कोई बदलाव नहीं हुआ।`,
+    hinglish: p => `${p.dateHuman} ${slotLabel.hinglish[p.slot!]} ki delivery pehle se booked hai. Koi change nahi hua.`,
+    ta: p => `${p.dateHuman} ${slotLabel.ta[p.slot!]} டெலிவரி ஏற்கெனவே உறுதி செய்யப்பட்டது. மாற்றம் இல்லை.`,
+    tanglish: p => `${p.dateHuman} ${slotLabel.tanglish[p.slot!]} delivery already book aayiduchu. Maathala.`,
+  },
   CONFIRMED_REATTEMPT: {
     en: (p) => `Done! Your delivery is scheduled for ${p.dateHuman}, ${slotLabel.en[p.slot ?? 'morning']}. You'll get an update when it's on the way.`,
     hi: (p) => `हो गया! आपकी डिलीवरी ${p.dateHuman} को, ${slotLabel.hi[p.slot ?? 'morning']} में निर्धारित है। आने पर आपको सूचना मिलेगी।`,

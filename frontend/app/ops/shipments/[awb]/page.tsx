@@ -6,7 +6,7 @@ import {
   BadgeCheck,
   Bot,
   CalendarClock,
-  HandMetal,
+  Headset,
   MapPin,
   RefreshCcw,
   Send,
@@ -28,6 +28,7 @@ export default function ShipmentDetailPage() {
   const [data, setData] = useState<ShipmentDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [operator, setOperator] = useState('ritu');
+  const [editing, setEditing] = useState<string | null>(null);
   const [day, setDay] = useState('');
   const [slot, setSlot] = useState('');
   const [draft, setDraft] = useState('');
@@ -72,6 +73,18 @@ export default function ShipmentDetailPage() {
   const takeover = conv?.status === 'HUMAN_TAKEOVER';
   const protectedCase = data.shipment.optedOut || ['DELIVERED', 'RTO_CONFIRMED', 'RETURNED', 'RTO_DELIVERED'].includes(data.shipment.tmsStatus);
 
+  // Ledger entries are oldest first. A failed correction leaves the previous booking intact.
+  const booking = data.shipment.tmsStatus === 'REATTEMPT_SCHEDULED'
+    ? [...data.operations].reverse().find(op => op.type === 'SCHEDULE_REATTEMPT' && op.status === 'COMPLETED')
+    : undefined;
+  const saved = booking?.payload as { date?: string; slot?: string } | undefined;
+  const scheduled = typeof saved?.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(saved.date)
+    && saved.slot && ['morning', 'afternoon', 'evening'].includes(saved.slot)
+    ? new Date(saved.date + 'T12:00:00+05:30').toLocaleDateString('en-IN', {
+        weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Kolkata',
+      }) + ' · ' + saved.slot + ' IST'
+    : null;
+  const changing = scheduled && editing === booking?.operationId;
   const lastReply = conv?.messages.filter(m => m.role === 'CUSTOMER').at(-1);
   const latestWrite = data.operations.at(-1);
   const awaitingRead = data.operations.some(op => ['IN_PROGRESS', 'VERIFY_PENDING'].includes(op.status));
@@ -94,7 +107,8 @@ export default function ShipmentDetailPage() {
     latestWrite?.status === 'FAILED' ? 'Use Check delivery before retrying. If the courier cannot find the AWB, check which sandbox is active.' :
     conv?.status === 'AWAITING_CONFIRMATION' ? 'Wait for explicit confirmation before changing delivery.' :
     conv?.outcome === 'NO_REPLY_HANDOFF' ? 'One reminder sent. Review the transcript before contacting the customer.' :
-    conv?.status === 'RESOLVED' ? 'The booking is recorded. Check delivery for the latest courier status.' :
+    scheduled ? 'Check delivery after the booked slot to verify the courier outcome.' :
+    conv?.status === 'RESOLVED' ? 'Review the recorded outcome and courier status in the timeline.' :
     takeover ? 'Reply in the customer’s language or release the conversation.' :
     'Review the request and take over if the customer needs help.';
 
@@ -104,6 +118,7 @@ export default function ShipmentDetailPage() {
     try {
       if (['reattempt', 'rto', 'prepaid'].includes(name) && !window.confirm((name === 'reattempt' ? 'Book ' + day + ' ' + slot + ' IST' : name === 'rto' ? 'Confirm return to origin' : 'Send prepaid link') + ' for ' + awb + '?')) return;
       await fn();
+      if (name === 'reattempt') setEditing(null);
       await load();
       if (note) setNotice(note);
     } catch (e) {
@@ -124,6 +139,9 @@ export default function ShipmentDetailPage() {
               {data.shipment.tmsStatus}
             </span>
           </h1>
+          {scheduled && <p role="status" className="mt-2 flex items-center gap-2 font-semibold text-teal-800">
+            <CalendarClock size={17}/> Reattempt booked · {scheduled}
+          </p>}
           <p className="mt-0.5 text-sm text-slate-500">
             {data.shipment.brand} · {data.shipment.itemSummary} ·{' '}
             {data.shipment.paymentMode === 'COD'
@@ -205,40 +223,52 @@ export default function ShipmentDetailPage() {
           <Card>
             <CardHeader
               title="Operator TMS actions"
-              subtitle="Choose the date and slot agreed with the customer (IST)"
+              subtitle={scheduled ? 'Booked · ' + scheduled : 'Choose the date and slot agreed with the customer (IST)'}
             />
             <div className="grid grid-cols-2 gap-2 p-4">
-              <select aria-label="Reattempt date" className="min-w-0 rounded-lg border p-2 text-sm" value={data.availableDates.includes(day) ? day : ''} disabled={blocked('RESCHEDULE_DELIVERY')} onChange={e => setDay(e.target.value)}>
-                <option value="">Choose date</option>
-                {data.availableDates.map(date => <option key={date} value={date}>{new Date(date + 'T12:00:00+05:30').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' })}</option>)}
-              </select>
-              <select aria-label="Reattempt slot" className="min-w-0 rounded-lg border p-2 text-sm" value={slot} disabled={blocked('RESCHEDULE_DELIVERY')} onChange={e => setSlot(e.target.value)}>
-                <option value="">Choose slot</option>
-                {['morning', 'afternoon', 'evening'].map(time => <option key={time} value={time}>{time}</option>)}
-              </select>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={blocked('RESCHEDULE_DELIVERY') || !data.availableDates.includes(day) || !slot}
-                onClick={() =>
-                  act(
-                    'reattempt',
-                    () =>
-                      api.operatorAction(
-                        awb,
-                        'SCHEDULE_REATTEMPT',
-                        {
-                          date: day, slot,
-                          note: `operator ${operator} correction`,
-                        },
-                        operator,
-                      ),
-                    'Re-attempt scheduled via ledger',
-                  )
-                }
-              >
-                <CalendarClock size={13} /> Book reattempt
-              </Button>
+              {scheduled && !changing ? (
+                <Button variant="outline" size="sm" disabled={blocked('RESCHEDULE_DELIVERY')}
+                  onClick={() => {
+                    setDay(saved?.date ?? '');
+                    setSlot(saved?.slot ?? '');
+                    setEditing(booking?.operationId ?? null);
+                  }}>
+                  <CalendarClock size={13} /> Change booking
+                </Button>
+              ) : <>
+                <select aria-label="Reattempt date" className="min-w-0 rounded-lg border p-2 text-sm" value={data.availableDates.includes(day) ? day : ''} disabled={blocked('RESCHEDULE_DELIVERY')} onChange={e => setDay(e.target.value)}>
+                  <option value="">Choose date</option>
+                  {data.availableDates.map(date => <option key={date} value={date}>{new Date(date + 'T12:00:00+05:30').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' })}</option>)}
+                </select>
+                <select aria-label="Reattempt slot" className="min-w-0 rounded-lg border p-2 text-sm" value={slot} disabled={blocked('RESCHEDULE_DELIVERY')} onChange={e => setSlot(e.target.value)}>
+                  <option value="">Choose slot</option>
+                  {['morning', 'afternoon', 'evening'].map(time => <option key={time} value={time}>{time}</option>)}
+                </select>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={blocked('RESCHEDULE_DELIVERY') || !data.availableDates.includes(day) || !slot || (day === saved?.date && slot === saved?.slot)}
+                  onClick={() =>
+                    act(
+                      'reattempt',
+                      () =>
+                        api.operatorAction(
+                          awb,
+                          'SCHEDULE_REATTEMPT',
+                          {
+                            date: day, slot,
+                            note: `operator ${operator} correction`,
+                          },
+                          operator,
+                        ),
+                      'Re-attempt scheduled via ledger',
+                    )
+                  }
+                >
+                  <CalendarClock size={13} /> {changing ? 'Save new slot' : 'Book reattempt'}
+                </Button>
+                {changing && <Button variant="outline" size="sm" disabled={!!busy} onClick={() => setEditing(null)}>Cancel change</Button>}
+              </>}
               <Button
                 variant="outline"
                 size="sm"
@@ -336,7 +366,7 @@ export default function ShipmentDetailPage() {
                   disabled={busy !== null || protectedCase}
                   onClick={() => act('takeover', () => api.takeover(conv.id, operator), 'You are now handling this conversation')}
                 >
-                  <HandMetal size={13} /> Take over
+                  <Headset size={13} /> Take over
                 </Button>
               ))
             }

@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, CheckCircle2, Circle, RotateCcw, Truck } from 'lucide-react';
 
 const examples = [
@@ -9,6 +9,7 @@ const examples = [
   { label: 'Tamil', request: 'நாளை மாலை அனுப்புங்கள்', yes: 'ஆம் சரி' },
   { label: 'Hindi', request: 'कल शाम को भेज दीजिए', yes: 'हाँ ठीक है' },
   { label: 'English', request: 'Tomorrow evening please', yes: 'Yes, confirm' },
+  { label: 'Tanglish', request: 'Naalaikku saayangaalam anuppunga', yes: 'Aama, sari' },
 ];
 
 export default function Demo() {
@@ -19,14 +20,21 @@ export default function Demo() {
   const [morning, setMorning] = useState(false);
   const sample = examples[language];
   const slot = morning ? 'morning' : 'evening';
-  const request = morning ? ['Kal subah bhej do', 'நாளை காலை அனுப்புங்கள்', 'कल सुबह भेज दीजिए', 'Tomorrow morning please'][language] : sample.request;
-  const time = morning ? ['subah', 'காலை', 'सुबह', 'morning'] : ['shaam', 'மாலை', 'शाम', 'evening'];
+  const request = morning ? ['Kal subah bhej do', 'நாளை காலை அனுப்புங்கள்', 'कल सुबह भेज दीजिए', 'Tomorrow morning please', 'Naalaikku kaalaila anuppunga'][language] : sample.request;
+  const time = morning ? ['subah', 'காலை', 'सुबह', 'morning', 'kaalaila'] : ['shaam', 'மாலை', 'शाम', 'evening', 'saayangaalam'];
   const [hello, summary, booked, stop] = [
     ['Aaj delivery nahi ho paayi. Dobara kab aayein?', `Mangalvaar ${time[0]} book karein?`, `Mangalvaar ${time[0]} ki delivery book ho gayi.`, 'Ab aur messages nahi aayenge.'],
     ['இன்று உங்களைத் தொடர்புகொள்ள முடியவில்லை. மீண்டும் எப்போது வரலாம்?', `செவ்வாய்க்கிழமை ${time[1]} வரலாமா?`, `செவ்வாய்க்கிழமை ${time[1]} டெலிவரி உறுதி செய்யப்பட்டது.`, 'இனி செய்திகள் அனுப்பப்படாது.'],
     ['आज आपसे संपर्क नहीं हो पाया। दोबारा कब आएँ?', `मंगलवार ${time[2]} की डिलीवरी तय करें?`, `मंगलवार ${time[2]} की डिलीवरी तय हो गई है।`, 'अब आपको संदेश नहीं भेजे जाएँगे।'],
     ['We missed you today. When should we try again?', `Tuesday ${slot}. Can I book this slot?`, `Your Tuesday ${slot} attempt is booked.`, 'Further messages are blocked.'],
+    ['Innikku delivery panna mudiyala. Eppo thirumba varalaam?', `Sevvaai kizhamai ${time[4]} book pannalaama?`, `Sevvaai kizhamai ${time[4]} delivery confirm aayiduchu.`, 'Ini message anuppa maattom.'],
   ][language];
+  const unchanged = ['Wahi booking hai.', 'ஏற்கெனவே பதிவு செய்துவிட்டோம்.', 'पहले से बुक है।', 'Already booked.', 'Already book aayiduchu.'][language];
+  const transcript = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const box = transcript.current;
+    if (box) box.scrollTop = box.scrollHeight;
+  }, [step, repeat, stopped]);
   const stages = [
     ['Failed delivery', 'The courier could not reach the customer at 10:04.'],
     ['Customer contacted', '10:12 · First message sent in 8 minutes.'],
@@ -58,16 +66,28 @@ export default function Demo() {
                 {examples.map((s, i) => <option key={s.label} value={i}>{s.label}</option>)}
               </select>
             </label>
-            <p className="mr-8 rounded-xl bg-slate-100 p-3">{hello}</p>
-            {step > 0 && <>
-              <p className="ml-8 rounded-xl bg-teal-100 p-3">{request}
-                {language !== 3 && <span className="mt-1 block text-xs text-teal-800">{`Deliver tomorrow ${slot}`}</span>}
-              </p>
-              <p className="mr-8 rounded-xl bg-slate-100 p-3">{summary}</p>
-            </>}
-            {step >= 2 && <p className="ml-8 rounded-xl bg-teal-100 p-3">{sample.yes}</p>}
-            {step >= 3 && <p className="mr-8 rounded-xl bg-slate-100 p-3">{booked}</p>}
-            {stopped ? <p>{stop}</p> :
+            <div ref={transcript} role="log" aria-label="Customer messages" className="max-h-[46vh] space-y-3 overflow-y-auto">
+              <p className="mr-8 rounded-xl bg-slate-100 p-3">{hello}</p>
+              {step > 0 && <>
+                <p className="ml-8 rounded-xl bg-teal-100 p-3">{request}
+                  {language !== 3 && <span className="mt-1 block text-xs text-teal-800">{`Deliver tomorrow ${slot}`}</span>}
+                </p>
+                <p className="mr-8 rounded-xl bg-slate-100 p-3">{summary}</p>
+              </>}
+              {step >= 2 && <p className="ml-8 rounded-xl bg-teal-100 p-3">{sample.yes}</p>}
+              {step >= 3 && <p className="mr-8 rounded-xl bg-slate-100 p-3">{booked}</p>}
+              {Array.from({ length: repeat }, (_, i) => (
+                <Fragment key={i}>
+                  <p className="ml-8 rounded-xl bg-teal-100 p-3">{sample.yes}</p>
+                  <p className="mr-8 rounded-xl bg-slate-100 p-3">{unchanged} {booked}</p>
+                </Fragment>
+              ))}
+              {stopped && <>
+                <p className="ml-8 rounded-xl bg-teal-100 p-3">STOP</p>
+                <p className="mr-8 rounded-xl bg-slate-100 p-3">{stop}</p>
+              </>}
+            </div>
+            {!stopped &&
               <div className="flex flex-wrap items-center gap-3">
                 {step < 4 && <button className="rounded-lg bg-brand-600 px-4 py-3 font-semibold text-white"
                   onClick={() => setStep(step + 1)}>
@@ -91,7 +111,7 @@ export default function Demo() {
             ))}
           </ol>
           <div role="status" className="mt-6 rounded-xl bg-slate-900 p-4 text-sm text-white">
-            {stopped && step < 2 ? 'Opted out · 0 bookings' : step < 2 ? 'Waiting for confirmation' : (1 + repeat) + (repeat ? ' confirmations' : ' confirmation') + ' · 1 booking · ' + (step === 4 ? 1 : 0) + (step === 4 ? ' verified delivery' : ' verified deliveries')}
+            {stopped && 'STOP received · Opted out · '}{stopped && step < 2 ? '0 bookings' : step < 2 ? 'Waiting for confirmation' : (1 + repeat) + (repeat ? ' confirmations' : ' confirmation') + ' · 1 booking · ' + (step === 4 ? 1 : 0) + (step === 4 ? ' verified delivery' : ' verified deliveries')}
           </div>
         </section>
       </div>

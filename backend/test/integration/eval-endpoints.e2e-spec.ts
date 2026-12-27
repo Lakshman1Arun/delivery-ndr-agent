@@ -239,6 +239,8 @@ describe('Eval endpoints (exact contract) [requires PostgreSQL]', () => {
       await post('/takeover').expect(201);
       const reply = await request(server).post(chat).set('Authorization', token).send({ text: 'Are you there?' }).expect(201);
       expect(reply.body.messages).toEqual([]);
+      const desk = await request(server).get('/api/ops/desk').set('Authorization', auth).expect(200);
+      expect(desk.body.queue).toContainEqual(expect.objectContaining({ awb: AWB }));
       expect(await prisma.message.count({ where: { conversationId: id, text: 'Are you there?' } })).toBe(1);
       await request(server).post(chat).set('Authorization', token).send({ text: 'STOP' }).expect(201);
       await post('/release').expect(400);

@@ -31,7 +31,7 @@ const CONFIRM_STRONG = new Set([
   'बिल्कुल',
   'ஆம்', 'ஆமாம்', 'சரி', 'சரியான',
   'ஒப்புக்கிறேன்',
-  'sari', 'sariya', 'sariyen',
+  'aama', 'aamam', 'sari', 'sariya', 'sariyen',
 ]);
 const CONFIRM_FILLERS = new Set([
   'ji', 'please', 'plz', 'bhaiya', 'bhai', 'hai', 'he', 'kar', 'karo', 'do', 'dena', 'hai',

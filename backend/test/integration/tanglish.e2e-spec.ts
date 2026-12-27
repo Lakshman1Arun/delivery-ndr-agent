@@ -159,7 +159,17 @@ describe('Tanglish end-to-end [requires PostgreSQL]', () => {
     expect(reattemptWrites[0].payload).toMatchObject({ slot: 'evening' });
   });
 
-  it('parses kaalai as morning and ignores a repeated confirmation after resolution', async () => {
+  it('understands the demo Tanglish evening request and confirmation', async () => {
+    const shipment = await newShipment();
+    const conversation = await newConv(shipment);
+    await send(conversation.id, reattemptWindow().allowed[1] + ' saayangaalam anuppunga');
+    await send(conversation.id, 'Aama, sari');
+    expect((await sim.getShipment(shipment.awb)).next_attempt?.slot).toBe('evening');
+    const [late] = await send(conversation.id, 'Aama, sari');
+    expect(late).toMatch(/already book aayiduchu/);
+  });
+
+  it('parses kaalai as morning and acknowledges a repeated confirmation after resolution', async () => {
     if (!orchestrator) return;
     const shipment = await newShipment();
     const conversation = await newConv(shipment);
@@ -172,7 +182,7 @@ describe('Tanglish end-to-end [requires PostgreSQL]', () => {
 
     const before = sim.writes.filter((w) => w.awb === shipment.awb).length;
     const [late] = await send(conversation.id, 'haan sahi hai');
-    expect(late).toMatch(/puriyaavillai/);
+    expect(late).toMatch(/already book aayiduchu/);
     expect(sim.writes.filter((w) => w.awb === shipment.awb)).toHaveLength(before);
   });
 
