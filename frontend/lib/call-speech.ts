@@ -12,14 +12,19 @@ type Recognizer = {
   lang: string;
   continuous: boolean;
   interimResults: boolean;
+  onstart?: () => void;
   onresult: (event: { results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }> }) => void;
-  onerror: () => void;
+  onerror: (event?: { error?: string }) => void;
   onend: () => void;
   start(): void;
   abort(): void;
 };
 
-export function listenForChoice(locale: string, done: (choice: ReturnType<typeof voiceChoice> | 'unavailable') => void) {
+export function listenForChoice(
+  locale: string,
+  done: (choice: ReturnType<typeof voiceChoice> | 'unavailable' | 'denied' | 'missing') => void,
+  onReady?: () => void,
+) {
   type Constructor = new () => Recognizer;
   const browser = window as Window & { SpeechRecognition?: Constructor; webkitSpeechRecognition?: Constructor };
   const Engine = browser.SpeechRecognition ?? browser.webkitSpeechRecognition;
@@ -42,11 +47,18 @@ export function listenForChoice(locale: string, done: (choice: ReturnType<typeof
     recognizer.lang = locale;
     recognizer.continuous = false;
     recognizer.interimResults = false;
+    recognizer.onstart = () => { if (!stopped) onReady?.(); };
     recognizer.onresult = event => {
       const result = event.results[0];
       if (result?.isFinal) finish(voiceChoice(result[0].transcript));
     };
-    recognizer.onerror = () => finish('unavailable');
+    recognizer.onerror = event => {
+      const code = event?.error;
+      if (code === 'not-allowed' || code === 'service-not-allowed') return finish('denied');
+      if (code === 'audio-capture') return finish('missing');
+      if (code === 'no-speech') return finish('unknown');
+      return finish('unavailable');
+    };
     recognizer.onend = () => finish('unknown');
     recognizer.start();
   } catch { finish('unavailable'); }

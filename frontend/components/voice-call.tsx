@@ -45,11 +45,24 @@ export function VoiceCall({ id, offer, send }: {
   const locale = call.lang + '-IN';
   const evening = call.date + ' ' + options[2];
 
-  function speak(data: VoiceOffer) {
+  async function speak(data: VoiceOffer) {
     silence();
     setListening(false);
     setNote('');
     const turn = playback.current;
+    const audio = player.current;
+    if (!audio) return;
+    audio.src = '/speech/' + data.lang + '.mp3';
+    try {
+      await audio.play();
+      return;
+    } catch (err) {
+      if (turn !== playback.current) return;
+      if ((err as Error).name === 'NotAllowedError') {
+        setNote('Tap Listen to enable sound.');
+        return;
+      }
+    }
     stopSpeech.current = speakLocal(data.script, data.lang, async () => {
       if (turn !== playback.current) return;
       setNote('Loading backup voice…');
@@ -73,19 +86,30 @@ export function VoiceCall({ id, offer, send }: {
     setNote('');
     setListening(!listening);
     if (listening) return;
+    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+      setListening(false);
+      return setNote('Open this page using HTTPS or localhost to enable your microphone.');
+    }
+    setNote('Preparing microphone… Allow access if prompted.');
     stopMic.current = listenForChoice(locale, choice => {
       setListening(false);
       if (choice === 'stop') return finish('STOP');
       if (choice === 'yes') return finish(evening);
       if (choice === 'no') return finish();
+      if (choice === 'denied') return setNote('Allow microphone access in the site settings, then tap Speak again.');
+      if (choice === 'missing') return setNote('No microphone found. Connect one and try again.');
       setNote(choice === 'unknown' ? 'Please say just yes or no, or tap a time.'
-        : 'Microphone unavailable. Use the buttons below.');
-    });
+        : 'Speech recognition is unavailable in this browser. Use the buttons below.');
+    }, () => setNote('Listening now. Say yes, no, or STOP.'));
   }
 
   async function respond(action: 'answer' | 'decline', data: VoiceOffer) {
     setCurrent(data);
     setPhase('loading');
+    if (action === 'answer' && player.current) {
+      player.current.src = '/speech/' + data.lang + '.mp3';
+      player.current.load();
+    }
     try {
       await api.callResponse(id, action);
       if (!active.current) return;
