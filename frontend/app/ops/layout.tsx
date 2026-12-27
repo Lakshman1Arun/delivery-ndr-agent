@@ -60,13 +60,12 @@ export default function OpsLayout({ children }: { children: React.ReactNode }) {
     setSyncing(true);
     setSyncNote(null);
     try {
-      const res = await api.syncNdr();
+      const res = await api.syncNdr(count => setSyncNote(`Checking courier feed · ${count} events read`));
       window.dispatchEvent(new Event('ndr-synced'));
       setSyncNote(`${res.processed} new NDR${res.processed === 1 ? '' : 's'} processed`);
     } catch (e) {
       setSyncNote(`Sync failed: ${String(e).slice(0, 80)}`);
     } finally {
-      setTimeout(() => setSyncNote(null), 4000);
       setSyncing(false);
     }
   }

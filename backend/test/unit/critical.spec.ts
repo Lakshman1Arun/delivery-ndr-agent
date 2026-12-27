@@ -39,7 +39,10 @@ test('polling crosses known pages and imports a full 2000-event backlog', async 
     known.add(ev.ndr_id);
     return 1;
   });
-  expect(await service.pollOnce()).toBe(2000);
+  const first = service.pollOnce();
+  expect(service.pollOnce()).toBe(first);
+  expect(await first).toBe(2000);
+  expect(service.scannedEvents).toBe(2000);
   known.delete('147');
   expect(await service.pollOnce()).toBe(1);
   expect(await service.pollOnce()).toBe(0);

@@ -144,8 +144,18 @@ export const api = {
     }));
   },
 
-  async syncNdr(): Promise<{ processed: number }> {
-    return json(await opsFetch('/api/ops/sync', { method: 'POST' }));
+  async syncNdr(progress: (count: number) => void): Promise<{ processed: number }> {
+    type Scan = { id?: string; state?: string; processed?: number; scanned?: number };
+    let scan = await json<Scan>(await opsFetch('/api/ops/sync?background=1', { method: 'POST' }));
+    const id = scan.id;
+    while (scan.state === 'running') {
+      progress(scan.scanned ?? 0);
+      await new Promise(resolve => setTimeout(resolve, 3000));
+      scan = await json<Scan>(await opsFetch('/api/ops/sync'));
+      if (scan.id !== id) throw new Error('Scan interrupted. Check Shipments and retry.');
+    }
+    if (typeof scan.processed !== 'number') throw new Error('Could not finish the courier scan. Retry Sync NDRs.');
+    return { processed: scan.processed };
   },
 
   async brands(): Promise<BrandDto[]> {

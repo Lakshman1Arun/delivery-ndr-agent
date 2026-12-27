@@ -17,7 +17,10 @@ import { getAppConfig } from '../config/configuration';
 export class NdrService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(NdrService.name);
   private timer: NodeJS.Timeout | null = null;
-  private polling = false;
+  private activePoll?: Promise<number>;
+  private scanned = 0;
+
+  get scannedEvents() { return this.scanned; }
 
   constructor(
     private readonly prisma: PrismaService,
@@ -45,32 +48,32 @@ export class NdrService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** One polling pass. Returns how many NEW events were processed. */
-  async pollOnce(): Promise<number> {
-    if (this.polling) return 0;
-    this.polling = true;
-    try {
-      let processed = 0;
-      for await (const res of this.tms.ndrPages({ status: 'open', perPage: 50 })) {
-        const events = res.data;
-        const knownIds = new Set(
-          (
-            await this.prisma.ndrEvent.findMany({
-              where: { processedAt: { not: null }, id: { in: events.map((e) => e.ndr_id) } },
-              select: { id: true },
-            })
-          ).map((r) => r.id),
-        );
+  pollOnce(): Promise<number> {
+    // Join the timer's scan if an operator requests a sync while it is running.
+    return this.activePoll ??= this.scanFeed().finally(() => { this.activePoll = undefined; });
+  }
 
-        for (const ev of events) {
-          if (knownIds.has(ev.ndr_id)) continue;
-          processed += await this.processEvent(ev);
-        }
+  private async scanFeed(): Promise<number> {
+    this.scanned = 0;
+    let processed = 0;
+    for await (const res of this.tms.ndrPages({ status: 'open', perPage: 50 })) {
+      const events = res.data;
+      this.scanned += events.length;
+      const knownIds = new Set(
+        (
+          await this.prisma.ndrEvent.findMany({
+            where: { processedAt: { not: null }, id: { in: events.map((e) => e.ndr_id) } },
+            select: { id: true },
+          })
+        ).map((r) => r.id),
+      );
+      for (const ev of events) {
+        if (knownIds.has(ev.ndr_id)) continue;
+        processed += await this.processEvent(ev);
       }
-      if (processed > 0) this.logger.log(`NDR poll processed ${processed} new events`);
-      return processed;
-    } finally {
-      this.polling = false;
     }
+    if (processed > 0) this.logger.log(`NDR poll processed ${processed} new events`);
+    return processed;
   }
 
   /** Ingest one event, start its conversation (once per shipment). */

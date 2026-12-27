@@ -1,4 +1,5 @@
-import { UseGuards } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
+import { Get, Query, UseGuards } from '@nestjs/common';
 import { OperatorGuard } from '../ops/operator.guard';
 import { Body, Controller, HttpCode, Post } from '@nestjs/common';
 import { z } from 'zod';
@@ -40,11 +41,25 @@ export class NdrWebhookController {
 export class SyncController {
   constructor(private readonly ndr: NdrService) {}
 
-  /** Manual "Sync now" from the ops console. */
+  private last?: { id: string; state: 'running' | 'done' | 'failed'; processed?: number };
+
+  @Get()
+  status() {
+    return { ...this.last, scanned: this.last?.state === 'running' ? this.ndr.scannedEvents : undefined };
+  }
+
   @Post()
   @HttpCode(200)
-  async sync() {
-    const processed = await this.ndr.pollOnce();
-    return { processed };
+  async sync(@Query('background') background?: string) {
+    if (background !== '1') return { processed: await this.ndr.pollOnce() };
+    if (this.last?.state !== 'running') {
+      const id = randomUUID();
+      this.last = { id, state: 'running' };
+      void this.ndr.pollOnce().then(
+        processed => { this.last = { id, state: 'done', processed }; },
+        () => { this.last = { id, state: 'failed' }; },
+      );
+    }
+    return this.status();
   }
 }
