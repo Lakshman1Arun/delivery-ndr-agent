@@ -1,0 +1,164 @@
+import type { BrandDto, ConversationDto, Metrics, ShipmentDetail, ShipmentRow } from './types';
+
+/** Thin API client - all calls go through the Next.js /api proxy. */
+
+async function json<T>(res: Response): Promise<T> {
+  if (!res.ok) {
+    const body = await res.text().catch(() => '');
+    throw new Error(`${res.status}: ${body.slice(0, 200)}`);
+  }
+  return res.json() as Promise<T>;
+}
+
+async function opsFetch(path: string, init: RequestInit = {}) {
+  const headers = new Headers(init.headers);
+  const key = sessionStorage.getItem('opsKey');
+  if (key) headers.set('Authorization', `Bearer ${key}`);
+  const response = await fetch(path, { ...init, headers, cache: 'no-store' });
+  if (response.status === 401 && sessionStorage.getItem('opsKey') === key) {
+    sessionStorage.removeItem('opsKey');
+    window.dispatchEvent(new Event('ops-unauthorized'));
+  }
+  return response;
+}
+
+function chatHeaders(id: string) {
+  const token = sessionStorage.getItem('chat:' + id);
+  return { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (token ?? '') };
+}
+
+export const api = {
+  async openCase() {
+    return json<{ awb: string }>(await opsFetch('/api/ops/open-case'));
+  },
+
+  async desk() {
+    return json<import('./types').Desk>(await opsFetch('/api/ops/desk'));
+  },
+
+  async replay() {
+    return json<import('./types').Replay>(await opsFetch('/api/ops/replay', { method: 'POST' }));
+  },
+
+  async verifyDelivery(awb: string) {
+    return json<{ status: string }>(await opsFetch('/api/ops/shipments/' + encodeURIComponent(awb) + '/verify', { method: 'POST' }));
+  },
+
+  // ------------------------------------------------------------- chat demo
+  async startChat(awb: string): Promise<ConversationDto> {
+    const res = await opsFetch('/api/chat/start', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ awb }),
+    });
+    const chat = await json<ConversationDto & { chatToken: string }>(res);
+    sessionStorage.setItem('chat:' + chat.conversationId, chat.chatToken);
+    return chat;
+  },
+
+  async invite(id: string) {
+    const res = await opsFetch('/api/chat/conversations/' + encodeURIComponent(id) + '/invite', { method: 'POST' });
+    const { chatToken } = await json<{ chatToken: string }>(res);
+    return location.origin + '/chat/' + encodeURIComponent(id) + '#access=' + chatToken;
+  },
+
+  async getConversation(id: string): Promise<ConversationDto> {
+    return json<ConversationDto>(await fetch(`/api/chat/conversations/${encodeURIComponent(id)}`, { headers: chatHeaders(id), cache: "no-store" }));
+  },
+
+  async sendCustomerMessage(
+    id: string,
+    text: string,
+  ): Promise<{ messages: { id: string; role: string; text: string; createdAt: string }[] }> {
+    const res = await fetch(`/api/chat/conversations/${encodeURIComponent(id)}/messages`, {
+      method: 'POST',
+      headers: chatHeaders(id),
+      body: JSON.stringify({ text }),
+    });
+    return json(res);
+  },
+
+  // ------------------------------------------------------------------ ops
+  async metrics(): Promise<Metrics> {
+    return json<Metrics>(await opsFetch('/api/ops/metrics'));
+  },
+
+  async shipments(params: Record<string, string | number | undefined>): Promise<{
+    total: number;
+    page: number;
+    pageSize: number;
+    rows: ShipmentRow[];
+  }> {
+    const qs = new URLSearchParams(
+      Object.entries(params)
+        .filter(([, v]) => v !== undefined && v !== '')
+        .map(([k, v]) => [k, String(v)]),
+    ).toString();
+    return json(await opsFetch(`/api/ops/shipments?${qs}`));
+  },
+
+  async shipmentDetail(awb: string): Promise<ShipmentDetail> {
+    return json<ShipmentDetail>(await opsFetch(`/api/ops/shipments/${encodeURIComponent(awb)}`));
+  },
+
+  async takeover(conversationId: string, operator: string) {
+    return json(await opsFetch(`/api/ops/conversations/${conversationId}/takeover`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ operator }),
+    }));
+  },
+
+  async release(conversationId: string, operator: string) {
+    return json(await opsFetch(`/api/ops/conversations/${conversationId}/release`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ operator }),
+    }));
+  },
+
+  async operatorMessage(conversationId: string, text: string, operator: string) {
+    return json(await opsFetch(`/api/ops/conversations/${conversationId}/messages`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text, operator }),
+    }));
+  },
+
+  async resolveConversation(conversationId: string, operator: string, outcome?: string) {
+    return json(await opsFetch(`/api/ops/conversations/${conversationId}/resolve`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ operator, outcome }),
+    }));
+  },
+
+  async operatorAction(
+    awb: string,
+    type: 'SCHEDULE_REATTEMPT' | 'UPDATE_ADDRESS' | 'SET_PREPAID' | 'CONFIRM_RTO',
+    payload: Record<string, unknown>,
+    operator: string,
+  ) {
+    return json(await opsFetch(`/api/ops/shipments/${encodeURIComponent(awb)}/actions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type, payload, operator }),
+    }));
+  },
+
+  async syncNdr(): Promise<{ processed: number }> {
+    return json(await opsFetch('/api/ops/sync', { method: 'POST' }));
+  },
+
+  async brands(): Promise<BrandDto[]> {
+    return json(await opsFetch('/api/ops/brands'));
+  },
+
+  async updateBrand(id: string, config: Partial<BrandDto>) {
+    return json(
+      await opsFetch(`/api/ops/brands/${id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(config),
+      }),
+    );
+  },
+};

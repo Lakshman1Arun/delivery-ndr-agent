@@ -1,0 +1,67 @@
+# Dellivery NDR rescue platform - one command to run everything:
+#   docker compose up --build
+#
+# Services: PostgreSQL 16, NestJS API (:4000), Next.js console + chat (:3000).
+
+name: dellivery-ndr
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: dellivery
+      POSTGRES_PASSWORD: dellivery
+      POSTGRES_DB: dellivery
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U dellivery -d dellivery']
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    ports:
+      - '127.0.0.1:5432:5432'
+    restart: unless-stopped
+
+  backend:
+    build: ./backend
+    environment:
+      DATABASE_URL: postgresql://dellivery:dellivery@db:5432/dellivery?schema=public
+      PORT: 4000
+      OPS_API_KEY: ${OPS_API_KEY:-}
+      TMS_BASE_URL: ${TMS_BASE_URL:-https://d2fx6o52qv8n2b.cloudfront.net}
+      TMS_API_KEY: ${TMS_API_KEY:?Set TMS_API_KEY in .env (create a sandbox tenant, see README)}
+      TMS_RATE_LIMIT_PER_MIN: ${TMS_RATE_LIMIT_PER_MIN:-24}
+      TMS_MAX_RETRIES: ${TMS_MAX_RETRIES:-4}
+      ENABLE_EVAL_ENDPOINTS: ${ENABLE_EVAL_ENDPOINTS:-false}
+      REMINDER_DELAY_MINUTES: ${REMINDER_DELAY_MINUTES:-240}
+      REMINDER_HANDOFF_MINUTES: ${REMINDER_HANDOFF_MINUTES:-60}
+      NDR_POLL_INTERVAL_MINUTES: ${NDR_POLL_INTERVAL_MINUTES:-5}
+      NDR_POLL_ENABLED: ${NDR_POLL_ENABLED:-true}
+      OPT_OUT_SCOPE: ${OPT_OUT_SCOPE:-shipment}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_BASE_URL: ${LLM_BASE_URL:-https://open.bigmodel.cn/api/paas/v4}
+      LLM_MODEL: ${LLM_MODEL:-glm-4-flash}
+      LLM_GENERATION: ${LLM_GENERATION:-false}
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - '127.0.0.1:4000:4000'
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        BACKEND_URL: http://backend:4000
+    environment:
+      BACKEND_URL: http://backend:4000
+    depends_on:
+      - backend
+    ports:
+      - '127.0.0.1:3000:3000'
+    restart: unless-stopped
+
+volumes:
+  pgdata:

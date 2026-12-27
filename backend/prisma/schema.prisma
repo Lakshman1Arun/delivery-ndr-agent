@@ -1,0 +1,198 @@
+// Dellivery NDR rescue platform - database schema
+// Design notes: https://.../docs/technical-decisions.md
+// The `Operation` table is the durable write ledger that guarantees idempotent
+// TMS write-backs (no double-booked re-attempts, ever).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Brand {
+  id                  String  @id // slugified brand name
+  name                String  @unique
+  tone                String  @default("friendly_professional")
+  languages           String[] @default(["en", "hi", "hinglish", "ta"])
+  allowedActions      String[] @default(["RESCHEDULE_DELIVERY", "UPDATE_ADDRESS", "SWITCH_TO_PREPAID", "CONFIRM_RTO"])
+  reminderDelayMinutes Int    @default(240)
+  maxReminders        Int     @default(1)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  shipments Shipment[]
+}
+
+model Shipment {
+  id                 String   @id @default(cuid())
+  awb                String   @unique
+  brandId            String?
+  brand              Brand?   @relation(fields: [brandId], references: [id])
+  brandName          String?
+  customerName       String? // PII: masked everywhere except internal TMS operations
+  customerPhone      String? // PII: masked everywhere except internal TMS operations
+  preferredLanguage  String?
+  addressLine1       String?
+  addressCity        String?
+  addressPincode     String?
+  codAmount          Float?
+  paymentMode        String   @default("COD")
+  tmsStatus          String   @default("NDR")
+  lastOutcome        String? // REATTEMPT_SCHEDULED | ADDRESS_UPDATED | PREPAID_INITIATED | RTO_CONFIRMED | NO_REPLY_HANDOFF | OPTED_OUT | CLOSED_ABUSIVE | ...
+  optedOut           Boolean  @default(false)
+  itemSummary        String? // e.g. "Kurta x1" for order identity checks
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  ndrEvents      NdrEvent[]
+  conversations  Conversation[]
+  timelineEvents TimelineEvent[]
+  operations     Operation[]
+
+  @@index([tmsStatus])
+  @@index([createdAt])
+}
+
+model NdrEvent {
+  id            String   @id // TMS ndr_id - the dedup key
+  awb           String
+  shipmentId    String
+  shipment      Shipment @relation(fields: [shipmentId], references: [id])
+  reasonCode    String
+  courierRemark String?
+  attemptNo     Int
+  attemptedAt   DateTime
+  raw           Json
+  ingestedAt    DateTime @default(now())
+  processedAt   DateTime?
+
+  @@index([attemptedAt])
+}
+
+model Conversation {
+  ndrId         String?
+  id            String    @id @default(cuid())
+  shipmentId    String
+  shipment      Shipment  @relation(fields: [shipmentId], references: [id])
+  source        String    @default("CHAT") // CHAT | EVAL | NDR_POLL | EVAL_SIM
+  status        String    @default("NEW") // see src/agent/state-machine.ts
+  language      String? // detected customer language
+  ndrReason     String
+  stateData     Json      @default("{}") // draft slot / address / pending action (structured, persisted - never inferred from history)
+  structuredOutcome Json?
+  outcome       String?
+  // Sandbox-only: per-conversation TMS key supplied by the evaluation harness.
+  tmsApiKey     String?
+  reminderQueuedAt DateTime?
+  reminderSentAt   DateTime?
+  handoffAt        DateTime?
+  abuseStrikes     Int     @default(0)
+  offTopicStrikes  Int     @default(0)
+  takenOverBy   String?
+  takenOverAt   DateTime?
+  resolvedAt    DateTime?
+  closedAt      DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  messages Message[]
+
+  @@index([status])
+  @@index([shipmentId])
+  @@index([source])
+}
+
+model Message {
+  id             String   @id @default(cuid())
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  role           String // CUSTOMER | AGENT | OPERATOR | SYSTEM
+  text           String
+  language       String?
+  meta           Json? // extraction result, template id, token usage, ...
+  createdAt      DateTime @default(now())
+
+  @@index([conversationId, createdAt])
+}
+
+model TimelineEvent {
+  id             String   @id @default(cuid())
+  shipmentId     String
+  shipment       Shipment @relation(fields: [shipmentId], references: [id])
+  conversationId String?
+  type           String // NDR_RECEIVED | CONVERSATION_STARTED | CUSTOMER_MESSAGE | INTENT_CLASSIFIED | ...
+  description    String
+  actor          String // AI | CUSTOMER | SYSTEM | OPERATOR
+  source         String // tms-poller | agent | ops-console | eval | reminder
+  operationId    String?
+  metadata       Json?
+  createdAt      DateTime @default(now())
+
+  @@index([shipmentId, createdAt])
+}
+
+// Durable ledger for every TMS write. operationId is deterministic:
+//   hash(operationType + awb + canonical payload)
+// The same logical action always maps to the same operationId, which is also
+// sent to the TMS as the Idempotency-Key header.
+model Operation {
+  conversationId String?
+  operationId    String   @id
+  shipmentId     String
+  shipment       Shipment @relation(fields: [shipmentId], references: [id])
+  type           String // SCHEDULE_REATTEMPT | UPDATE_ADDRESS | SET_PREPAID | CONFIRM_RTO | OPT_OUT
+  payload        Json
+  payloadHash    String
+  idempotencyKey String
+  status         String   @default("PENDING") // PENDING | IN_PROGRESS | COMPLETED | FAILED
+  attemptCount   Int      @default(0)
+  lastError      String?
+  result         Json?
+  reconciled     Boolean  @default(false) // true when success was established via reconciliation, not the write response
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  completedAt    DateTime?
+
+  @@unique([shipmentId, type, payloadHash])
+  @@index([status])
+}
+
+model CustomerOptOut {
+  id        String   @id @default(cuid())
+  phone     String   @unique
+  name      String? // same-phone-sandbox safety: suppression matches phone+name
+  awb       String?
+  reason    String?
+  createdAt DateTime @default(now())
+}
+
+model EvalRun {
+  id         String   @id @default(cuid())
+  mode       String // simulation | live
+  llmEnabled Boolean
+  total      Int
+  metrics    Json
+  costInr    Float    @default(0)
+  rescued    Int      @default(0)
+  startedAt  DateTime @default(now())
+  finishedAt DateTime?
+  results    EvalResult[]
+}
+
+model EvalResult {
+  id             String  @id @default(cuid())
+  runId          String
+  run            EvalRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  conversationId String // sample conversation id (CONV001...)
+  language       String
+  reasonCode     String
+  expectedAction String
+  actualAction   String?
+  passed         Boolean
+  details        Json?
+
+  @@index([runId])
+}

@@ -1,0 +1,3 @@
+{"conversation_id":"checkout-001","brand":"Sample Shop","city":"Delhi","language":"en","reason_code":"CUSTOMER_NOT_REACHABLE","customer_turns":["STOP","hello"],"gold":{"action":"opt_out"}}
+{"conversation_id":"checkout-002","brand":"Sample Shop","city":"Delhi","language":"en","reason_code":"CUSTOMER_NOT_REACHABLE","customer_turns":[],"gold":{"action":"no_reply"}}
+{"conversation_id":"checkout-003","brand":"Sample Shop","city":"Delhi","language":"en","reason_code":"CUSTOMER_REFUSED","customer_turns":["please cancel this order","Yes"],"gold":{"action":"rto"}}

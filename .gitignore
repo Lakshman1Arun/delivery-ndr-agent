@@ -1,0 +1,30 @@
+# dependencies / builds
+node_modules/
+dist/
+.next/
+coverage/
+
+# secrets - NEVER commit
+.env
+.env.*
+!.env.example
+.secrets/
+
+# pilot data (redistribution not cleared - download via scripts/fetch-pilot-data.sh)
+data/*
+/pilotpack/
+!data/.gitkeep
+
+# harness outputs
+backend/eval-results/
+
+# misc
+*.log
+.DS_Store
+*.tsbuildinfo
+next-env.d.ts
+
+# Hosting tools and local submission bundles
+.vercel/
+*.zip
+.submission/
