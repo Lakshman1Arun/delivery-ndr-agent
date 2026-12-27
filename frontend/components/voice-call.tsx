@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Phone, PhoneOff, Volume2 } from 'lucide-react';
+import { Mic, Phone, PhoneOff, Volume2 } from 'lucide-react';
+import { speakLocal, listenForChoice } from '@/lib/call-speech';
 import { api } from '@/lib/api';
 import type { VoiceOffer } from '@/lib/types';
 
@@ -19,44 +20,76 @@ export function VoiceCall({ id, offer, send }: {
   const [note, setNote] = useState('');
   const player = useRef<HTMLAudioElement>(null);
   const active = useRef(false);
-  const clip = useRef<string | null>(null);
+  const [listening, setListening] = useState(false);
+  const stopSpeech = useRef<(() => void) | null>(null);
+  const stopMic = useRef<(() => void) | null>(null);
+  const playback = useRef(0);
+  const clip = useRef<ReturnType<typeof api.callAudio> | null>(null);
 
   function silence() {
+    playback.current++;
+    stopSpeech.current?.();
+    stopSpeech.current = null;
+    stopMic.current?.();
+    stopMic.current = null;
     player.current?.pause();
-    window.speechSynthesis?.cancel();
   }
   useEffect(() => {
     active.current = true;
-    const audio = player.current;
-    return () => { active.current = false; audio?.pause(); window.speechSynthesis?.cancel(); };
+    return () => { active.current = false; silence(); };
   }, []);
 
   const call = current ?? offer;
   if (!call || phase === 'done') return null;
   const [answer, decline, ...options] = labels[call.lang];
   const locale = call.lang + '-IN';
+  const evening = call.date + ' ' + options[2];
+
   function speak(data: VoiceOffer) {
     silence();
-    if (clip.current && player.current) {
-      player.current.src = 'data:audio/wav;base64,' + clip.current;
-      player.current.play().catch(() => setNote('Tap the speaker to play audio.'));
-      return;
-    }
-    if (!window.speechSynthesis) { setNote('Audio unavailable. Use the options below.'); return; }
-    const speech = new SpeechSynthesisUtterance(data.script);
-    speech.lang = locale;
-    speech.onerror = () => { if (active.current) setNote('Audio unavailable. Use the options below.'); };
-    window.speechSynthesis.speak(speech);
+    setListening(false);
+    setNote('');
+    const turn = playback.current;
+    stopSpeech.current = speakLocal(data.script, data.lang, async () => {
+      if (turn !== playback.current) return;
+      setNote('Loading backup voice…');
+      const result = await (clip.current ??= api.callAudio(id)).catch(() => null);
+      if (turn !== playback.current || !player.current) return;
+      if (!result?.audio) {
+        clip.current = null;
+        setNote('Audio unavailable. You can still speak or choose a time.');
+        return;
+      }
+      setNote('');
+      player.current.src = 'data:audio/wav;base64,' + result.audio;
+      player.current.play().catch(() => {
+        if (turn === playback.current) setNote('Tap the speaker to play audio.');
+      });
+    });
+  }
+
+  function listen() {
+    silence();
+    setNote('');
+    setListening(!listening);
+    if (listening) return;
+    stopMic.current = listenForChoice(locale, choice => {
+      setListening(false);
+      if (choice === 'stop') return finish('STOP');
+      if (choice === 'yes') return finish(evening);
+      if (choice === 'no') return finish();
+      setNote(choice === 'unknown' ? 'Please say just yes or no, or tap a time.'
+        : 'Microphone unavailable. Use the buttons below.');
+    });
   }
 
   async function respond(action: 'answer' | 'decline', data: VoiceOffer) {
     setCurrent(data);
     setPhase('loading');
     try {
-      const result = await api.callResponse(id, action);
+      await api.callResponse(id, action);
       if (!active.current) return;
       if (action === 'decline') { setPhase('done'); return; }
-      clip.current = result.audio;
       setPhase('active');
       speak(data);
     } catch {
@@ -88,12 +121,20 @@ export function VoiceCall({ id, offer, send }: {
           weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Kolkata',
         })} · IST</p>
         <div className="mt-2 flex flex-wrap justify-center gap-2">
+          <button onClick={listen} aria-pressed={listening} className="inline-flex items-center gap-1 rounded-full bg-teal-300 px-4 py-2 font-bold text-teal-950">
+            <Mic size={15}/>{listening ? 'Listening… Cancel' : { en: 'Speak', hi: 'बोलें', ta: 'பேசவும்' }[call.lang]}
+          </button>
+          <button onClick={() => finish(evening)} className="rounded-full border px-3 py-2">{{ en: 'Yes', hi: 'हाँ', ta: 'ஆம்' }[call.lang]}</button>
+          <button onClick={() => finish()} className="rounded-full border px-3 py-2">{{ en: 'No', hi: 'नहीं', ta: 'இல்லை' }[call.lang]}</button>
+        </div>
+        <p className="mt-2 text-xs text-teal-100">Your browser may use an online speech service. Say only yes, no or STOP.</p>
+        <div className="mt-2 flex flex-wrap justify-center gap-2">
           {options.slice(0,3).map((slot,i) => <button key={slot} onClick={() => finish(call.date + ' ' + slot)}
             className="rounded-lg bg-white px-3 py-2 font-semibold text-teal-950">{i+1} · {slot}</button>)}
         </div>
         <button onClick={() => finish()} className="mt-2 inline-flex items-center gap-2 rounded-full bg-rose-700 px-4 py-2"><PhoneOff size={14}/>{options[3]}</button>
       </>}
-      {note && <p className="mt-2 text-xs">{note}</p>}
+      {note && <p role="status" className="mt-2 text-xs">{note}</p>}
     </section>
   );
 }

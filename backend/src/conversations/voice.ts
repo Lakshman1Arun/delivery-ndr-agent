@@ -4,9 +4,9 @@ import { reattemptWindow } from '../agent/slot-parser';
 
 type Call = Conversation & { shipment: Shipment };
 const greetings = {
-  en: 'Hello, this is the delivery desk. We missed you. Choose a new delivery slot on screen, or return to chat. Nothing changes until you confirm.',
-  hi: 'नमस्ते। आपकी डिलीवरी नहीं हो पाई। स्क्रीन पर नया समय चुनें या चैट पर लौटें। आपकी पुष्टि के बाद ही समय तय होगा।',
-  ta: 'வணக்கம். உங்கள் பார்சலை வழங்க முடியவில்லை. திரையில் புதிய நேரத்தைத் தேர்வு செய்யுங்கள் அல்லது உரையாடலுக்குத் திரும்புங்கள். நீங்கள் உறுதி செய்த பிறகே நேரம் பதிவு செய்யப்படும்.',
+  en: 'Hello, this is the delivery desk. Would you like evening delivery on the date shown? Tap Speak and say yes or no. You can also select a time below. We will ask you to confirm in chat.',
+  hi: 'नमस्ते। क्या आप स्क्रीन पर दिखाई गई तारीख को शाम में डिलीवरी चाहते हैं? बोलें दबाकर हाँ या नहीं कहें। आप नीचे समय भी चुन सकते हैं। पुष्टि चैट में करें।',
+  ta: 'வணக்கம். திரையில் உள்ள தேதியில் மாலை டெலிவரி வேண்டுமா? பேசவும் என்பதை அழுத்தி ஆம் அல்லது இல்லை என்று சொல்லுங்கள். கீழே நேரத்தையும் தேர்வு செய்யலாம். உரையாடலில் உறுதி செய்யுங்கள்.',
 };
 type Locale = keyof typeof greetings;
 const locale = (lang: string | null): Locale => lang === 'hi' || lang === 'hinglish' ? 'hi'
@@ -52,13 +52,14 @@ export async function offerCall(db: PrismaService, id: string) {
   } });
 }
 
-export async function ringing(db: PrismaService, c: Call) {
+export async function ringing(db: PrismaService, c: Call, answered = false) {
   if (!eligible(c) || !c.reminderSentAt || !c.handoffAt || c.handoffAt.getTime() <= Date.now() ||
       Date.now() - c.reminderSentAt.getTime() >= 120000) return null;
   const events = await db.timelineEvent.findMany({
     where: { id: { in: ['ring-' + c.id, 'answer-' + c.id] } }, select: { type: true },
   });
-  if (events.length !== 1 || events[0].type !== 'VOICE_OFFERED') return null;
+  if (!events.some(e => e.type === 'VOICE_OFFERED')) return null;
+  if (answered ? !events.some(e => e.type === 'VOICE_ANSWERED') : events.length !== 1) return null;
   const lang = locale(c.language);
   const dates = reattemptWindow();
   return { lang, script: greetings[lang], date: dates.allowed.find(d => d > dates.min)! };

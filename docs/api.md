@@ -119,4 +119,5 @@ The grading start route reports absent NDRs as 404, rejected courier credentials
 
 - A reviewer or operator can POST to `/api/chat/conversations/:id/test-call` for an untouched REVIEW case. This advances its single reminder and returns a signed chat token. Normal cases use the scheduled deadline.
 - GET `/api/chat/conversations/:id` includes a nullable voice offer during the two-minute ringing window.
-- POST `/api/chat/conversations/:id/call` accepts an action of `answer` or `decline` with the customer bearer token. Only the first response is accepted. The optional audio field is a Base64 WAV greeting. Slot choice and confirmation use the existing customer message endpoint.
+- POST `/api/chat/conversations/:id/call` accepts an action of `answer` or `decline` with the customer bearer token. Only the first response is accepted. The response includes an `answered` boolean. Slot choice and confirmation use the existing customer message endpoint.
+- POST `/api/chat/conversations/:id/call/audio` requests backup audio only when local speech is unavailable. It requires the signed customer token and an answered, eligible call within the original two-minute window. The result is a Base64 WAV in `audio`, or null when unavailable.

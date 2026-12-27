@@ -196,7 +196,17 @@ export class ConversationsController {
       description: answered ? 'Customer answered the in-app call' : 'Customer declined the in-app call',
     }] });
     if (!result.count) throw new BadRequestException('Call already handled');
-    return { audio: answered ? await greetingAudio(call.lang) : null };
+    return { answered };
+  }
+
+  // Browser speech runs first. Only an answered, still eligible call can request a clip.
+  @UseGuards(ChatGuard)
+  @Post('conversations/:id/call/audio')
+  async fallbackAudio(@Param('id') id: string) {
+    const conv = await this.prisma.conversation.findUnique({ where: { id }, include: { shipment: true } });
+    const call = conv && await ringing(this.prisma, conv, true);
+    if (!call) throw new BadRequestException('Call unavailable');
+    return { audio: await greetingAudio(call.lang) };
   }
 
   /** Customer message -> agent replies (fully processed incl. TMS write-back). */

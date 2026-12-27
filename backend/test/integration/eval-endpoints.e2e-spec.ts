@@ -363,9 +363,12 @@ describe('Eval endpoints (exact contract) [requires PostgreSQL]', () => {
       const voiceToken = 'Bearer ' + call.body.chatToken;
       const offer = await request(server).get('/api/' + voicePath).set('Authorization', voiceToken).expect(200);
       expect(offer.body.voice.script).toContain('delivery');
+      const audio = () => request(server).post('/api/' + voicePath + '/call/audio').set('Authorization', voiceToken);
+      await audio().expect(400);
       const answer = () => request(server).post('/api/' + voicePath + '/call').set('Authorization', voiceToken).send({ action: 'decline' });
       await answer().expect(201);
       await answer().expect(400);
+      await audio().expect(400);
       expect((await request(server).get('/api/' + voicePath).set('Authorization', voiceToken)).body.voice).toBeNull();
       expect(await prisma.timelineEvent.count({ where: { conversationId: chat, type: 'REMINDER_SENT' } })).toBe(1);
       await post('ops/conversations/' + chat + '/takeover').send({}).expect(201);

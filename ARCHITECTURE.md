@@ -24,7 +24,8 @@ flowchart LR
   S --> T
   S -->|No reply| VQ[One voice offer in timeline]
   VQ --> C
-  C -->|Fixed greeting only| GM[Gemini TTS or browser speech]
+  C --> L[Local speech synthesis]
+  L -->|Playback unavailable| GM[Server-side Gemini TTS]
   VQ -->|Configured AWB only| PH[Twilio test number]
 ```
 
@@ -61,4 +62,4 @@ See the [database schema](backend/prisma/schema.prisma), [ledger](backend/src/tm
 
 ## Voice and consent
 
-The reminder worker claims a unique call event for an unanswered conversation. The signed customer session can answer or decline once. Slot buttons submit an ordinary customer message and the orchestrator waits for confirmation. The Gemini request contains a fixed greeting and no shipment data. A short-lived failure cache prevents repeated provider calls. Optional phone requests use the configured test destination only. An uncertain call response is never retried automatically.
+The reminder worker claims a unique call event for an unanswered conversation. The signed customer session can answer or decline once. Slot buttons submit an ordinary customer message and the orchestrator waits for confirmation. A local device voice plays first. If needed, the backend requests a fixed Gemini greeting with no shipment data. Tapping Speak explicitly starts a single browser recognition attempt. The browser may process audio remotely. Only the selected time or STOP enters the chat API. A short-lived failure cache prevents repeated provider calls. Optional phone requests use the configured test destination only. An uncertain call response is never retried automatically.

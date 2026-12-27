@@ -70,8 +70,14 @@ export const api = {
   },
 
   async callResponse(id: string, action: 'answer' | 'decline') {
-    return json<{ audio: string | null }>(await fetch('/api/chat/conversations/' + encodeURIComponent(id) + '/call', {
+    return json<{ answered: boolean }>(await fetch('/api/chat/conversations/' + encodeURIComponent(id) + '/call', {
       method: 'POST', headers: chatHeaders(id), body: JSON.stringify({ action }),
+    }));
+  },
+
+  async callAudio(id: string) {
+    return json<{ audio: string | null }>(await fetch('/api/chat/conversations/' + encodeURIComponent(id) + '/call/audio', {
+      method: 'POST', headers: chatHeaders(id),
     }));
   },
 
