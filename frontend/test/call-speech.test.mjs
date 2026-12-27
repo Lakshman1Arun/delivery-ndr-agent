@@ -75,3 +75,35 @@ test('English browser retry handles a negative answer once and ignores late resu
   }
   assert.deepEqual(events, ['ready', 'no']);
 });
+
+test('speech completion starts a listening turn once, cancellation never does', () => {
+  const engine = new EventTarget();
+  let last;
+  Object.assign(engine, {
+    getVoices: () => [{ lang: 'ta-IN', localService: true }],
+    speak: s => { last = s; s.onstart(); },
+    cancel: () => last.onend(),
+  });
+  globalThis.window = { speechSynthesis: engine, SpeechSynthesisUtterance: class {} };
+  globalThis.SpeechSynthesisUtterance = window.SpeechSynthesisUtterance;
+  let turns = 0;
+  const question = () => speakLocal('வணக்கம்', 'ta', () => assert.fail('unexpected fallback'), () => turns++);
+  question();
+  last.onend();
+  last.onend();
+  const cancel = question();
+  cancel();
+  assert.equal(turns, 1);
+});
+
+test('bundled speech covers the delivery calendar and every call branch', async () => {
+  const { readdir } = await import('node:fs/promises');
+  const clips = new Set(await readdir(new URL('../public/speech/en/', import.meta.url)));
+  const keys = ['retry', 'uncertain', 'stopped', 'waiting', 'booked', 'declined', 'morning', 'afternoon'];
+  for (let day = 1; day <= 31; day++) keys.push('day-' + day);
+  // Sunday is never an eligible courier date.
+  for (let weekday = 1; weekday <= 6; weekday++) {
+    for (const kind of ['offer', 'morning', 'afternoon', 'evening']) keys.push(kind + '-' + weekday);
+  }
+  for (const key of keys) assert.ok(clips.has(key + '.mp3'), key);
+});

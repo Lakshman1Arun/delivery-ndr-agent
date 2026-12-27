@@ -304,6 +304,50 @@ describe('Eval endpoints (exact contract) [requires PostgreSQL]', () => {
       .expect(404);
   });
 
+  it.each([['en', 'confirm'], ['hi', 'confirm'], ['ta', 'confirm'], ['en', 'change'], ['en', 'STOP']])(
+    'voice %s checks the spoken proposal before %s', async (lang, action) => {
+    const server = app.getHttpServer();
+    const old = process.env.OPS_API_KEY;
+    const key = 'voice-test-admin-'.repeat(3);
+    process.env.OPS_API_KEY = key;
+    const awb = 'VOICE-' + lang + '-' + Date.now();
+    sim.seedShipment(awb);
+    sim.seedNdr(awb, 'CUSTOMER_NOT_REACHABLE');
+    const write = jest.spyOn(sim, 'reattempt');
+    try {
+      const start = await request(server).post('/api/chat/start').set('Authorization', 'Bearer ' + key).send({ awb }).expect(201);
+      const id = start.body.conversationId;
+      await prisma.conversation.update({ where: { id }, data: { source: 'REVIEW', language: lang } });
+      const path = '/api/chat/conversations/' + id;
+      await request(server).post(path + '/test-call').set('Authorization', 'Bearer ' + key).expect(201);
+      const post = (suffix: string) => request(server).post(path + suffix).set('Authorization', 'Bearer ' + start.body.chatToken);
+      const choice = (action: string, slot = 'morning') => post('/call/choice').send({ action, slot });
+      await choice('confirm').expect(400);
+      const { body } = await post('/call').send({ action: 'answer' }).expect(201);
+      expect(body.call.lang).toBe(lang);
+      expect(body.call.script).toContain(String(Number(body.call.date.slice(-2))));
+      await post('/call/audio').send({ line: 'private text' }).expect(400);
+      await choice('confirm').expect(201, { result: 'uncertain' });
+      await choice('propose').expect(201, { result: 'confirm' });
+      await choice('confirm', 'afternoon').expect(201, { result: 'uncertain' });
+      expect(write).not.toHaveBeenCalled();
+      if (action !== 'confirm') {
+        if (action === 'change') await choice('change').expect(201, { result: 'declined' });
+        else await post('/messages').send({ text: 'STOP' }).expect(201);
+        await choice('confirm').expect(201, { result: 'uncertain' });
+        expect(write).not.toHaveBeenCalled();
+        return;
+      }
+      await choice('confirm').expect(201, { result: 'booked' });
+      await choice('confirm').expect(201, { result: 'uncertain' });
+      expect(write).toHaveBeenCalledTimes(1);
+    } finally {
+      write.mockRestore();
+      if (old === undefined) delete process.env.OPS_API_KEY;
+      else process.env.OPS_API_KEY = old;
+    }
+  });
+
   it('404s the eval routes when the flag is off', async () => {
     await app.close();
     setAppConfig(loadConfig({ ...process.env, ENABLE_EVAL_ENDPOINTS: 'false', NDR_POLL_ENABLED: 'false' } as never));

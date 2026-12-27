@@ -1,4 +1,4 @@
-import type { BrandDto, ConversationDto, Metrics, ShipmentDetail, ShipmentRow } from './types';
+import type { AnsweredCall, VoiceLine, VoiceSlot, BrandDto, ConversationDto, Metrics, ShipmentDetail, ShipmentRow } from './types';
 
 /** Thin API client - all calls go through the Next.js /api proxy. */
 
@@ -76,14 +76,22 @@ export const api = {
   },
 
   async callResponse(id: string, action: 'answer' | 'decline') {
-    return json<{ answered: boolean }>(await fetch('/api/chat/conversations/' + encodeURIComponent(id) + '/call', {
+    return json<{ answered: boolean; call: AnsweredCall | null }>(await fetch('/api/chat/conversations/' + encodeURIComponent(id) + '/call', {
       method: 'POST', headers: chatHeaders(id), body: JSON.stringify({ action }),
     }));
   },
 
-  async callAudio(id: string) {
+  async callChoice(id: string, action: 'propose' | 'confirm' | 'change', slot: VoiceSlot) {
+    return json<{ result: 'confirm' | 'booked' | 'declined' | 'uncertain' }>(
+      await fetch('/api/chat/conversations/' + encodeURIComponent(id) + '/call/choice', {
+        method: 'POST', headers: chatHeaders(id), body: JSON.stringify({ action, slot }),
+      }),
+    );
+  },
+
+  async callAudio(id: string, line: VoiceLine) {
     return json<{ audio: string | null }>(await fetch('/api/chat/conversations/' + encodeURIComponent(id) + '/call/audio', {
-      method: 'POST', headers: chatHeaders(id),
+      method: 'POST', headers: chatHeaders(id), body: JSON.stringify({ line }),
     }));
   },
 

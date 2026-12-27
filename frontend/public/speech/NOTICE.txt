@@ -2,4 +2,7 @@ English keyword model from TensorFlow.js Speech Commands v0.5, browser_fft/18w.
 https://storage.googleapis.com/tfjs-models/tfjs/speech-commands/v0.5/browser_fft/18w/
 https://github.com/tensorflow/tfjs-models/tree/master/speech-commands
 The TensorFlow Authors, Apache License 2.0. See LICENSE.txt.
-The three fixed prompt recordings were synthesized locally with eSpeak NG 1.52.0.
+English prompt clips were synthesized locally with Kokoro-82M v1.0 (af_heart) via kokoro-js 1.2.1.
+https://huggingface.co/hexgrad/Kokoro-82M
+https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX
+Apache License 2.0. Only generated speech clips are bundled, not the synthesis model.

@@ -1,4 +1,4 @@
-import { offerCall } from '../conversations/voice';
+import { offerCall, type CallSlot } from '../conversations/voice';
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { OperationLedgerService } from '../tms/operation-ledger.service';
@@ -214,7 +214,8 @@ export class AgentOrchestrator {
 
   // -------------------------------------------------- customer message intake
 
-  async processCustomerMessage(conversationId: string, text: string, source = 'chat'): Promise<Message[]> {
+  async processCustomerMessage(conversationId: string, text: string, source = 'chat',
+    voice?: { date: string; slot: CallSlot; action: 'propose' | 'confirm' | 'change' }): Promise<Message[]> {
     return this.withLock(conversationId, async () => {
       const conv = await this.prisma.conversation.findUnique({
         where: { id: conversationId },
@@ -224,6 +225,16 @@ export class AgentOrchestrator {
       const shipment = conv.shipment;
       if (shipment.optedOut || conv.status === 'OPTED_OUT') return [];
 
+      // A second tab may have changed the proposal during the spoken read-back.
+      // Check inside the conversation lock before recording an affirmative answer.
+      if (voice) {
+        const pending = this.pendingAction(conv);
+        if (conv.takenOverBy || shipment.tmsStatus !== 'NDR') return [];
+        if (voice.action === 'propose') {
+          if (conv.status !== 'AWAITING_CUSTOMER' || pending) return [];
+        } else if (conv.status !== 'AWAITING_CONFIRMATION' || pending?.type !== 'REATTEMPT' ||
+          pending.date !== voice.date || pending.slot !== voice.slot) return [];
+      }
       const brand = await this.policyFor(shipment);
       const detected = detectLanguage(text, conv.language as Language | null);
       await this.prisma.message.create({

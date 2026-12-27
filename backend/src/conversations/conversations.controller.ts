@@ -1,4 +1,4 @@
-import { greetingAudio, ringing } from './voice';
+import { greetingAudio, ringing, callLines, type Line, type Locale } from './voice';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { Req, CanActivate, ExecutionContext, Injectable, UnauthorizedException, UseGuards } from '@nestjs/common';
 import { OperatorGuard, Reviewer } from '../ops/operator.guard';
@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { PrismaService } from '../prisma/prisma.service';
 import { TmsClientService } from '../tms/tms-client.service';
 import { ShipmentsService } from '../shipments/shipments.service';
+import type { PendingAction, StructuredOutcome } from '../agent/agent.types';
 import { AgentOrchestrator } from '../agent/agent.orchestrator';
 import { TimelineService } from '../timeline/timeline.service';
 import { MessageEvent } from '@nestjs/common';
@@ -192,21 +193,63 @@ export class ConversationsController {
     const answered = input.data.action === 'answer';
     const result = await this.prisma.timelineEvent.createMany({ skipDuplicates: true, data: [{
       id: 'answer-' + id, conversationId: id, shipmentId: conv.shipmentId, actor: 'CUSTOMER', source: 'voice',
+      metadata: { date: call.date, lang: call.lang },
       type: answered ? 'VOICE_ANSWERED' : 'VOICE_DECLINED',
       description: answered ? 'Customer answered the in-app call' : 'Customer declined the in-app call',
     }] });
     if (!result.count) throw new BadRequestException('Call already handled');
-    return { answered };
+    return { answered, call: answered ? { ...call, lines: callLines(call.lang, call.date) } : null };
   }
 
-  // Browser speech runs first. Only an answered, still eligible call can request a clip.
+  private async answeredCall(id: string) {
+    const event = await this.prisma.timelineEvent.findFirst({
+      where: { id: 'answer-' + id, type: 'VOICE_ANSWERED', createdAt: { gte: new Date(Date.now() - 5 * 60000) } },
+    });
+    const call = event?.metadata as { date: string; lang: Locale } | null;
+    if (process.env.VOICE_ENABLED === 'false' || !call?.date || !call.lang) throw new BadRequestException('Call unavailable');
+    return call;
+  }
+
   @UseGuards(ChatGuard)
   @Post('conversations/:id/call/audio')
-  async fallbackAudio(@Param('id') id: string) {
+  async fallbackAudio(@Param('id') id: string, @Body() body: unknown) {
+    const { lang, date } = await this.answeredCall(id);
+    const input = z.object({ line: z.string().default('evening') }).safeParse(body ?? {});
+    if (!input.success || !Object.hasOwn(callLines(lang, date), input.data.line)) throw new BadRequestException('Unknown prompt');
+    const line = input.data.line as Line;
     const conv = await this.prisma.conversation.findUnique({ where: { id }, include: { shipment: true } });
-    const call = conv && await ringing(this.prisma, conv, true);
-    if (!call) throw new BadRequestException('Call unavailable');
-    return { audio: await greetingAudio(call.lang) };
+    if (!conv || conv.takenOverBy || (conv.shipment.optedOut && line !== 'stopped')) throw new BadRequestException('Call ended');
+    return { audio: await greetingAudio(lang, date, line) };
+  }
+
+  @UseGuards(ChatGuard)
+  @Post('conversations/:id/call/choice')
+  async callChoice(@Param('id') id: string, @Body() body: unknown) {
+    const { date, lang } = await this.answeredCall(id);
+    const input = z.object({
+      action: z.enum(['propose', 'confirm', 'change']), slot: z.enum(['morning', 'afternoon', 'evening']),
+    }).safeParse(body);
+    if (!input.success) throw new BadRequestException('Invalid voice choice');
+    const { action, slot } = input.data;
+    const words = {
+      en: { morning: 'morning', afternoon: 'afternoon', evening: 'evening', confirm: 'yes', change: 'no' },
+      hi: { morning: 'सुबह', afternoon: 'दोपहर', evening: 'शाम', confirm: 'हाँ', change: 'नहीं' },
+      ta: { morning: 'காலை', afternoon: 'மதியம்', evening: 'மாலை', confirm: 'ஆம்', change: 'இல்லை' },
+    }[lang];
+    const text = action === 'propose' ? date + ' ' + words[slot] : words[action];
+    const messages = await this.agent.processCustomerMessage(id, text, 'voice', { date, slot, action });
+    this.emit(id, messages.map(m => ({ text: m.text })));
+    const conv = await this.prisma.conversation.findUniqueOrThrow({ where: { id } });
+    const pending = (conv.stateData as { pendingAction?: PendingAction } | null)?.pendingAction;
+    const outcome = conv.structuredOutcome as StructuredOutcome | null;
+    if (messages.length) {
+      if (action === 'propose' && conv.status === 'AWAITING_CONFIRMATION' &&
+        pending?.type === 'REATTEMPT' && pending.date === date && pending.slot === slot) return { result: 'confirm' };
+      if (action === 'confirm' && conv.status === 'RESOLVED' &&
+        outcome?.action === 'reattempt' && outcome.date === date && outcome.slot === slot) return { result: 'booked' };
+      if (action === 'change' && conv.status === 'COLLECTING_INFORMATION' && !pending) return { result: 'declined' };
+    }
+    return { result: 'uncertain' };
   }
 
   /** Customer message -> agent replies (fully processed incl. TMS write-back). */

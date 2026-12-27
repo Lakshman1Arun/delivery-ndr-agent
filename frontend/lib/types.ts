@@ -10,6 +10,9 @@ export interface ChatMessage {
 }
 
 export type VoiceOffer = { script: string; lang: 'en' | 'hi' | 'ta'; date: string };
+export type VoiceSlot = 'morning' | 'afternoon' | 'evening';
+export type VoiceLine = VoiceSlot | `confirm_${VoiceSlot}` | 'retry' | 'booked' | 'declined' | 'uncertain' | 'stopped' | 'waiting';
+export type AnsweredCall = VoiceOffer & { lines: Record<VoiceLine, string> };
 export interface ConversationDto {
   voice?: VoiceOffer | null;
   conversationId: string;

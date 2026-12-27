@@ -7,7 +7,7 @@ export function voiceChoice(transcript: string) {
   return 'unknown';
 }
 
-// Recognition is optional and is started only by a microphone button press.
+// Start only after the user answers the call or explicitly requests a retry.
 type Recognizer = {
   lang: string;
   continuous: boolean;
@@ -65,12 +65,12 @@ export function listenForChoice(
   return cancel;
 }
 
-export function speakLocal(script: string, lang: string, fallback: () => void) {
+export function speakLocal(script: string, lang: string, fallback: () => void, ended?: () => void) {
   const engine = window.speechSynthesis;
   if (!engine || !window.SpeechSynthesisUtterance) { fallback(); return () => {}; }
   let stopped = false;
   let utterance: SpeechSynthesisUtterance | undefined;
-  const timeout = setTimeout(fail, 2500);
+  let timeout = setTimeout(fail, 2500);
   function cleanup() {
     stopped = true;
     clearTimeout(timeout);
@@ -91,13 +91,20 @@ export function speakLocal(script: string, lang: string, fallback: () => void) {
       const voices = engine.getVoices();
       if (!voices.length) return; // Some browsers populate the list asynchronously.
       const local = voices.filter(v => v.localService && v.lang.toLowerCase().split(/[-_]/)[0] === lang);
-      const voice = local.find(v => v.lang.toLowerCase() === lang + '-in') ?? local[0];
+      const voice = local.find(v => /natural|enhanced|premium|neural/i.test(v.name)) ?? local.find(v => v.lang.toLowerCase() === lang + '-in') ?? local[0];
       if (!voice) return fail();
       utterance = new SpeechSynthesisUtterance(script);
       utterance.voice = voice;
       utterance.lang = voice.lang;
-      utterance.onstart = () => clearTimeout(timeout);
-      utterance.onend = cleanup;
+      utterance.onstart = () => {
+        clearTimeout(timeout);
+        if (!stopped) timeout = setTimeout(fail, 20000);
+      };
+      utterance.onend = () => {
+        if (stopped) return;
+        cleanup();
+        ended?.();
+      };
       utterance.onerror = fail;
       engine.speak(utterance);
     } catch { fail(); }

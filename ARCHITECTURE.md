@@ -24,8 +24,8 @@ flowchart LR
   S --> T
   S -->|No reply| VQ[One voice offer in timeline]
   VQ --> C
-  C --> L[Local speech synthesis]
-  L -->|Playback unavailable| GM[Server-side Gemini TTS]
+  C --> VO[Bundled neural clips or device speech]
+  VO -->|Playback unavailable| GM[Server-side Gemini TTS]
   VQ -->|Configured AWB only| PH[Twilio test number]
 ```
 
@@ -62,4 +62,6 @@ See the [database schema](backend/prisma/schema.prisma), [ledger](backend/src/tm
 
 ## Voice and consent
 
-The reminder worker claims a unique call event for an unanswered conversation. The signed customer session can answer or decline once. Slot buttons submit an ordinary customer message and the orchestrator waits for confirmation. The page plays a bundled greeting, then tries device speech if playback fails. If needed, the backend requests a fixed Gemini greeting with no shipment data. Tapping Speak explicitly starts a single browser recognition attempt. English keywords are classified locally with TensorFlow.js. The browser may process Hindi and Tamil remotely. Only the selected time or STOP enters the chat API. A short-lived failure cache prevents repeated provider calls. Optional phone requests use the configured test destination only. An uncertain call response is never retried automatically.
+The reminder worker claims a unique call event for an unanswered conversation. The signed customer session can answer or decline once. Answering pins the offered date and language to the timeline. The signed client can submit a slot and a separate confirmation for five minutes. The orchestrator checks the pending action, date and slot inside its per-conversation lock. The voice UI only announces success after a matching resolved reattempt. A silent or uncertain reply cannot authorize a booking.
+
+English uses bundled Kokoro clips selected by weekday, calendar day and slot. Local speech synthesis and cached server-generated Gemini prompts provide fallback. Hindi and Tamil start with installed device speech. The microphone opens after playback, with permission. English keywords are classified locally by default. Browser recognition for Hindi, Tamil and an optional English mode may process speech online. The backend receives structured choices or STOP. Phone requests remain restricted to the configured test destination. An uncertain phone dial is never retried automatically.

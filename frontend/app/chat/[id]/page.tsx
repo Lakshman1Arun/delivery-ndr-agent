@@ -17,6 +17,7 @@ export default function ChatPage() {
   const params = useParams<{ id: string }>();
   const id = params.id;
 
+  const [inCall, setInCall] = useState(false);
   const [offer, setOffer] = useState<VoiceOffer | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [status, setStatus] = useState('');
@@ -33,7 +34,7 @@ export default function ChatPage() {
   const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (sending) return;
+    if (sending || inCall) return;
     const access = new URLSearchParams(location.hash.slice(1)).get('access');
     if (access) {
       sessionStorage.setItem('chat:' + id, access);
@@ -63,7 +64,7 @@ export default function ChatPage() {
       active = false;
       clearInterval(timer);
     };
-  }, [id, sending]);
+  }, [id, sending, inCall]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -113,8 +114,8 @@ export default function ChatPage() {
           </span>
         </div>
 
-        {status === 'AWAITING_CUSTOMER' && !sending && !loadError &&
-          <VoiceCall key={id} id={id} offer={offer} send={text => void send(text)} />}
+        {(inCall || (status === 'AWAITING_CUSTOMER' && !sending && !loadError)) &&
+          <VoiceCall key={id} id={id} offer={offer} onActive={setInCall} />}
         {/* messages */}
         <div
           className="scroll-thin flex-1 space-y-2 overflow-y-auto px-3 py-4"
@@ -181,7 +182,7 @@ export default function ChatPage() {
         </div>
 
         {/* composer */}
-        <div className="flex flex-wrap items-center gap-2 border-t border-slate-200 bg-slate-50 px-3 py-2.5">
+        {!inCall && <div className="flex flex-wrap items-center gap-2 border-t border-slate-200 bg-slate-50 px-3 py-2.5">
           {['OPTED_OUT', 'RESOLVED', 'RTO_CONFIRMED', 'CLOSED', 'ABUSIVE'].includes(status) ? (
             <div className="flex w-full items-center justify-center gap-1.5 py-1.5 text-xs text-slate-500">
               {status !== 'OPTED_OUT' && (
@@ -228,7 +229,7 @@ export default function ChatPage() {
               </button>
             </>
           )}
-        </div>
+        </div>}
       </div>
       {language && (
         <span className="fixed bottom-2 right-3 rounded bg-slate-800/70 px-2 py-0.5 text-[10px] text-white">
