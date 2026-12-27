@@ -81,26 +81,40 @@ export function VoiceCall({ id, offer, send }: {
     });
   }
 
-  function listen() {
+  async function listen(english = false) {
     silence();
     setNote('');
     setListening(!listening);
     if (listening) return;
-    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
-      setListening(false);
-      return setNote('Open this page using HTTPS or localhost to enable your microphone.');
-    }
-    setNote('Preparing microphone… Allow access if prompted.');
-    stopMic.current = listenForChoice(locale, choice => {
+    const turn = playback.current;
+    function respondToSpeech(choice: string) {
+      if (turn !== playback.current) return;
       setListening(false);
       if (choice === 'stop') return finish('STOP');
       if (choice === 'yes') return finish(evening);
       if (choice === 'no') return finish();
       if (choice === 'denied') return setNote('Allow microphone access in the site settings, then tap Speak again.');
       if (choice === 'missing') return setNote('No microphone found. Connect one and try again.');
-      setNote(choice === 'unknown' ? 'Please say just yes or no, or tap a time.'
-        : 'Speech recognition is unavailable in this browser. Use the buttons below.');
-    }, () => setNote('Listening now. Say yes, no, or STOP.'));
+      if (choice === 'unknown') return setNote('Please say just yes or no, or tap a time.');
+      setNote(!english && call?.lang !== 'en'
+        ? 'Browser speech recognition is unavailable here. Try "Speak English offline" or use the buttons below.'
+        : 'Microphone unavailable. Use the buttons below.');
+    }
+    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+      setListening(false);
+      return setNote('Open this page using HTTPS or localhost to enable your microphone.');
+    }
+    if (!english && call?.lang !== 'en') {
+      setNote('Preparing microphone… Allow access if prompted.');
+      stopMic.current = listenForChoice(locale, respondToSpeech, () => setNote('Listening now. Say yes, no, or STOP.'));
+      return;
+    }
+    try {
+      setNote('Preparing microphone… Allow access if prompted.');
+      const offline = await import('@/lib/offline-commands');
+      if (turn !== playback.current) return;
+      stopMic.current = offline.listen(() => setNote('Listening now. Say yes or no.'), respondToSpeech);
+    } catch { respondToSpeech('unavailable'); }
   }
 
   async function respond(action: 'answer' | 'decline', data: VoiceOffer) {
@@ -115,6 +129,7 @@ export function VoiceCall({ id, offer, send }: {
       if (!active.current) return;
       if (action === 'decline') { setPhase('done'); return; }
       setPhase('active');
+      void import('@/lib/offline-commands').then(m => m.prepare()).catch(() => {});
       speak(data);
     } catch {
       if (active.current) { setCurrent(null); setPhase('ring'); setNote('Call unavailable. Check the chat.'); }
@@ -129,7 +144,7 @@ export function VoiceCall({ id, offer, send }: {
 
   return (
     <section aria-label="Delivery call" className="max-h-[54vh] shrink-0 overflow-y-auto bg-teal-950 p-4 text-center text-sm text-white">
-      <audio ref={player} />
+      <audio ref={player} preload="auto" />
       <p role="status" className="flex items-center justify-center gap-2 font-semibold">
         <Phone size={18} className={phase === 'ring' ? 'animate-pulse' : ''}/>
         {phase === 'ring' ? 'Incoming delivery call' : phase === 'loading' ? 'Connecting…' : 'Delivery desk · Voice'}
@@ -145,20 +160,22 @@ export function VoiceCall({ id, offer, send }: {
           weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Kolkata',
         })} · IST</p>
         <div className="mt-2 flex flex-wrap justify-center gap-2">
-          <button onClick={listen} aria-pressed={listening} className="inline-flex items-center gap-1 rounded-full bg-teal-300 px-4 py-2 font-bold text-teal-950">
-            <Mic size={15}/>{listening ? 'Listening… Cancel' : { en: 'Speak', hi: 'बोलें', ta: 'பேசவும்' }[call.lang]}
+          <button onClick={() => listen()} aria-pressed={listening} className="inline-flex items-center gap-1 rounded-full bg-teal-300 px-4 py-2 font-bold text-teal-950">
+            <Mic size={15}/>{listening ? 'Cancel mic' : { en: 'Speak', hi: 'बोलें', ta: 'பேசவும்' }[call.lang]}
           </button>
           <button onClick={() => finish(evening)} className="rounded-full border px-3 py-2">{{ en: 'Yes', hi: 'हाँ', ta: 'ஆம்' }[call.lang]}</button>
           <button onClick={() => finish()} className="rounded-full border px-3 py-2">{{ en: 'No', hi: 'नहीं', ta: 'இல்லை' }[call.lang]}</button>
         </div>
-        <p className="mt-2 text-xs text-teal-100">Your browser may use an online speech service. Say only yes, no or STOP.</p>
+        {call.lang !== 'en' && <button className="mt-2 underline" onClick={() => listen(true)}>Speak English offline</button>}
+        {note && <p role="status" className="mt-2 text-sm font-semibold text-amber-200">{note}</p>}
+        <p className="mt-2 text-xs text-teal-100">{call.lang === 'en' ? 'English speech stays on this device.' : 'Your browser may use online recognition for Hindi or Tamil.'} Say only yes, no or STOP.</p>
         <div className="mt-2 flex flex-wrap justify-center gap-2">
           {options.slice(0,3).map((slot,i) => <button key={slot} onClick={() => finish(call.date + ' ' + slot)}
             className="rounded-lg bg-white px-3 py-2 font-semibold text-teal-950">{i+1} · {slot}</button>)}
         </div>
         <button onClick={() => finish()} className="mt-2 inline-flex items-center gap-2 rounded-full bg-rose-700 px-4 py-2"><PhoneOff size={14}/>{options[3]}</button>
       </>}
-      {note && <p role="status" className="mt-2 text-xs">{note}</p>}
+      {phase !== 'active' && note && <p role="status" className="mt-2 text-xs">{note}</p>}
     </section>
   );
 }

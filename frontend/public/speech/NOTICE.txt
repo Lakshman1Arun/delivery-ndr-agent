@@ -1,0 +1,5 @@
+English keyword model from TensorFlow.js Speech Commands v0.5, browser_fft/18w.
+https://storage.googleapis.com/tfjs-models/tfjs/speech-commands/v0.5/browser_fft/18w/
+https://github.com/tensorflow/tfjs-models/tree/master/speech-commands
+The TensorFlow Authors, Apache License 2.0. See LICENSE.txt.
+The three fixed prompt recordings were synthesized locally with eSpeak NG 1.52.0.
